@@ -595,24 +595,46 @@ func hashShape(item string) string {
 	return shape
 }
 
-// randomPlain returns a plain field from lo thru hi: *, a value, a range of
-// three values or more, or two values. It makes no range that wraps past the
-// end of the field and no range of two values: the reader writes those as a
-// list, 0-5,20-23 or 7,8, which DescribeSpec gives in other words than 20-5
-// or 7-8, with or without H.
-func randomPlain(r *rand.Rand, lo, hi int) string {
+// randomPlain returns plain field i of a spec with seconds, within
+// hashBounds: *, a value, a range, or two values. It makes only the ranges
+// that plainRange allows.
+func randomPlain(r *rand.Rand, i int) string {
+	lo, hi := hashBounds[i][0], hashBounds[i][1]
 	a, b := lo+r.IntN(hi-lo+1), lo+r.IntN(hi-lo+1)
-	a, b = min(a, b), max(a, b)
 	switch k := r.IntN(5); {
 	case k < 2:
 		return "*"
 	case k == 2 || a == b:
 		return strconv.Itoa(a)
-	case k == 3 && b-a > 1:
+	case k == 3 && plainRange(i, a, b):
 		return fmt.Sprintf("%d-%d", a, b)
 	default:
-		return fmt.Sprintf("%d,%d", a, b)
+		return fmt.Sprintf("%d,%d", min(a, b), max(a, b))
 	}
+}
+
+// plainRange reports whether a-b, a range of field i, reads back in the
+// words DescribeSpec gives it, with or without H. The reader writes these
+// ranges as lists, which DescribeSpec gives in other words: in the hours, a
+// range of two, 6-7 as 6,7 ("from 6:12 am thru 7:47 am every day, at minutes
+// 12 and 47 past each hour" back as "at minutes 12 and 47 during the 6 am
+// hour and the 7 am hour"), and a range past midnight, 14-6 as 0-6,14-23
+// ("every second from midnight thru 6:59:59 am and 2 pm thru 11:59:59 pm
+// every day" back as "every second during the hours of midnight, 1 am, …");
+// in the months and the days of the week, the last value and the first, 12-1
+// as 12,1 and 6-0 as 6,0 ("on Saturday and Sunday" back as "on Sunday and
+// Saturday"). Other ranges past the end of a field read back: 50-10 in the
+// minutes, 31-1 and 25-5 in the days of the month, 11-2 in the months, 5-1
+// in the days of the week.
+func plainRange(i, a, b int) bool {
+	lo, hi := hashBounds[i][0], hashBounds[i][1]
+	switch i {
+	case 2:
+		return b-a > 1
+	case 4, 5:
+		return a != hi || b != lo
+	}
+	return true
 }
 
 // shortMonthStep reports whether dom, the day of the month, is a step over a
@@ -635,8 +657,8 @@ func shortMonthStep(dom, month string) bool {
 // is 0: DescribeSpec gives another second beside them field by field.
 func randomHashSpec(r *rand.Rand) (spec string, shapes []string) {
 	fields := make([]string, len(hashBounds))
-	for i, b := range hashBounds {
-		fields[i] = randomPlain(r, b[0], b[1])
+	for i := range hashBounds {
+		fields[i] = randomPlain(r, i)
 	}
 	for _, i := range r.Perm(len(fields))[:1+r.IntN(2)] {
 		fields[i] = randomHashItem(r, hashBounds[i][0], hashBounds[i][1])
