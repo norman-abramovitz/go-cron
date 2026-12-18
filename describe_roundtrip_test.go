@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -77,15 +79,24 @@ func sameRunsFor(t *testing.T, a, b cron.Schedule, n int) bool {
 		time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2028, 2, 27, 0, 0, 0, 0, time.UTC),
 	} {
-		x, y := from, from
-		for range n {
-			x, y = a.Next(x), b.Next(y)
-			if !x.Equal(y) {
-				return false
-			}
-			if x.IsZero() {
-				break // both have ended
-			}
+		if !sameRunsFrom(a, b, from, n) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameRunsFrom reports whether a and b have the same next n runs from one time,
+// or as many as there are.
+func sameRunsFrom(a, b cron.Schedule, from time.Time, n int) bool {
+	x, y := from, from
+	for range n {
+		x, y = a.Next(x), b.Next(y)
+		if !x.Equal(y) {
+			return false
+		}
+		if x.IsZero() {
+			break // both have ended
 		}
 	}
 	return true
@@ -769,4 +780,90 @@ func checkHashCounts(t *testing.T, n int, outcomes, made, read map[string]int) {
 	if skipped*5 > n*3 {
 		t.Errorf("%d of %d random specs skipped, want at most 60%%", skipped, n)
 	}
+}
+
+// roundTripIntervals are the durations of TestDescribeRoundTripIntervals.
+var roundTripIntervals = []string{
+	"500ms", "1s", "1.5s", "1.7s", "90m", "0s", "-1h", "1h30m", "1m0.5s", "100us", "24h", "48h", "168h", "01.s.1s",
+	"+1.5s", "1.5s1ms", ".5s", "999999999ns", "30s", "2m", "1ns", "-0.5s", "3.000000001s",
+}
+
+// intervalForms are the forms of an interval's description that
+// TestDescribeRoundTripIntervals has to meet.
+var intervalForms = map[string]*regexp.Regexp{
+	"cut":                regexp.MustCompile(`, cut to whole seconds\)$`),
+	"rounded to seconds": regexp.MustCompile(`, rounded up to whole seconds\)$`),
+	"rounded to minimum": regexp.MustCompile(`, rounded up to the \S+ minimum\)$`),
+	"part of a second":   regexp.MustCompile(`^every \S*(\.\d+s|ms|µs|ns) from `),
+	"from the epoch":     regexp.MustCompile(` from Unix epoch`),
+}
+
+// intervalParsers returns parsers with each minimum, with and without
+// EveryRoundUp and AlignEvery.
+func intervalParsers() []cron.Parser {
+	const fields = cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor
+	var parsers []cron.Parser
+	for _, least := range []time.Duration{
+		-time.Second, 0, 1, 500 * time.Millisecond, time.Second, 1500 * time.Millisecond, 61500 * time.Millisecond, time.Minute,
+	} {
+		for _, options := range []cron.ParseOption{0, cron.EveryRoundUp, cron.AlignEvery, cron.EveryRoundUp | cron.AlignEvery} {
+			parsers = append(parsers, cron.MustNewParser(fields|options).WithMinEveryInterval(least))
+		}
+	}
+	return parsers
+}
+
+// TestDescribeRoundTripIntervals checks that the description of every interval
+// reads back, whatever the parser's minimum does to it.
+func TestDescribeRoundTripIntervals(t *testing.T) {
+	durations := roundTripIntervals
+	if strconv.IntSize == 64 { // the reader's limit is an int of seconds
+		durations = append(slices.Clone(durations), "2562047h47m16.854775807s")
+	}
+	met := map[string]int{}
+	for _, p := range intervalParsers() {
+		for _, d := range durations {
+			for _, word := range []string{"@every ", "@every_start ", "@every_aligned "} {
+				if _, err := p.Parse(word + d); err != nil {
+					continue // below the minimum
+				}
+				desc := checkIntervalReadsBack(t, p, word+d)
+				for name, form := range intervalForms {
+					if form.MatchString(desc) {
+						met[name]++
+					}
+				}
+			}
+		}
+	}
+	t.Logf("read back: %v", met)
+	for name := range intervalForms {
+		if met[name] == 0 {
+			t.Errorf("no description with the form %q", name)
+		}
+	}
+}
+
+// checkIntervalReadsBack checks that the description of spec reads back as an
+// interval with the same runs, and returns it. A start off the grid of the epoch
+// and the description of the reading tell @every_start from @every_aligned.
+func checkIntervalReadsBack(t *testing.T, p cron.Parser, spec string) string {
+	t.Helper()
+	desc, err := p.DescribeSpec(spec)
+	if err != nil {
+		t.Fatalf("DescribeSpec(%q): %v", spec, err)
+	}
+	got, err := human.New(p).Spec("@lang-en " + desc)
+	if err != nil {
+		t.Errorf("%q (%s) does not read back: %v", desc, spec, err)
+		return desc
+	}
+	if !sameRunsFrom(mustParse(t, p, spec), mustParse(t, p, got), time.Date(2027, 3, 3, 10, 5, 20, 0, time.UTC), 5) {
+		t.Errorf("%q (%s) reads back as %q, with other runs", desc, spec, got)
+	}
+	interval, _, _ := strings.Cut(desc, " (written")
+	if again, err := p.DescribeSpec(got); err != nil || again != interval {
+		t.Errorf("%q (%s) reads back as %q, which is %q, %v", desc, spec, got, again, err)
+	}
+	return desc
 }

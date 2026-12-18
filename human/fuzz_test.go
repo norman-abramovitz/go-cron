@@ -68,6 +68,14 @@ func FuzzParse(f *testing.F) {
 		"at 9 am on 3 or 4 days in every week, 2 days apart, starting from a fixed day; the hash key fixes the day",
 		"at midnight on the 1st of the month, either the 1st or between the 10th and 31st",
 		"at 12 am on a fixed day of the month or on any Monday; the hash key fixes the day",
+		// descriptions of intervals and triggers
+		"every 500ms from when scheduling started", "every 500ms, starting over each minute", "every 1.5s from Unix epoch",
+		"every 1m from when scheduling started (written as 30s, rounded up to the 1m minimum)",
+		"every 1s from Unix epoch (written as 1.5s, cut to whole seconds)",
+		"every 2s from when scheduling started (written as 1.7s, rounded up to whole seconds)",
+		"every 5m from Unix epoch (written as 30s, rounded up to the 1m minimum)",
+		"at minutes 0 and 30 past the hour (written as 30m, cut to whole seconds)",
+		"only when triggered", "only when triggered on Monday",
 		// odd characters
 		"every 5 minuteſ", "evry – 5", "daily \xff", "İ daily", "daily\x00", "every 9223372036854775807 minutes",
 	} {
@@ -79,8 +87,10 @@ func FuzzParse(f *testing.F) {
 	// that the first one refuses
 	either := New(cron.MustNewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Year |
 		cron.Extended | cron.DowOrDom | cron.StepWildcard))
+	// a parser that takes intervals below a second
+	fine := New(cron.FullParser().WithMinEveryInterval(0))
 	f.Fuzz(func(t *testing.T, text string) {
-		for _, p := range []Parser{full, either} {
+		for _, p := range []Parser{full, either, fine} {
 			checkText(t, p, text)
 		}
 	})
