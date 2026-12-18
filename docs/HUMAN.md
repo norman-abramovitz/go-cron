@@ -461,16 +461,22 @@ The reader writes `H` with the range the words give, and never a value that the
 key picks. A range of the whole field is `H`: "a fixed minute between minutes 0
 and 59" is `H * * * *`. A range of seconds or minutes past the end of the field
 is given in two parts with "either", low to high: "either minute 0 or between
-minutes 50 and 59" is `H(50-0)`. So is a range of days of the month past the 31st
-when one of its parts is a single day: "either the 1st or between the 10th and
-31st" is `H(10-1)`. Other ranges past the end name their ends: "between the 1st
-and 5th or the 28th and 31st" is `H(28-5)` in the days of the month, "between
-Friday and Monday" is `H(5-1)` in the days of the week, and "between November and
-February" is `H(11-2)` in the months. A choice with "either" can also come after
-the clauses that follow its value, as in "at a fixed minute during the 9 am hour every day, either minute 0
-or between minutes 50 and 59". It then goes to the one fixed value of its unit
-that has no range. Without such a value, it is `human.ErrMisplacedWord`, as in
-"at 9 am, either minute 0 or between minutes 50 and 59".
+minutes 50 and 59" is `H(50-0)`. So is a range of days of the month past the
+31st when one of its parts is a single day: "either the 1st or between the 10th
+and 31st" is `H(10-1)`. Other ranges past the end name their ends: "between the
+1st and 5th or the 28th and 31st" is `H(28-5)` in the days of the month,
+"between Friday and Monday" is `H(5-1)` in the days of the week, and "between
+November and February" is `H(11-2)` in the months. A choice with "either" can
+also come after the clauses that follow its value, as in "at a fixed minute
+during the 9 am hour every day, either minute 0 or between minutes 50 and 59".
+It then goes to the one fixed value of its unit that has no range. Without such
+a value, it is `human.ErrMisplacedWord`, as in "at 9 am, either minute 0 or
+between minutes 50 and 59". A choice of days of the month names no unit. It goes
+to the fixed day of the month that has no range, and only when no fixed month or
+day of the week without a range or a step is beside it: "at midnight on a fixed
+day of the month in a fixed month, either the 1st or between the 10th and 31st"
+is `human.ErrMisplacedWord`, and with "in a fixed month between November and
+February" in place of "in a fixed month" it is `0 0 H(10-1) H(11-2) *`.
 
 A text with a fixed value needs a hash key. `ParseNamed` takes the key as an
 argument; `Parse` and `Spec` need a parser with a key, as from
