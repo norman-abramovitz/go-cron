@@ -422,10 +422,6 @@ the month; it runs only in months of 30 days or more".
 
 Some descriptions do not read back yet:
 
-- the notes on an `@every` interval, such as "(written as 30s, rounded up to the
-  1m minimum)", and an interval with a part of a second, "every 500ms from when
-  scheduling started";
-- "only when triggered", for `@triggered`;
 - "never runs", for a spec that no date satisfies;
 - a description given field by field, for a combination that has no wording:
   "minute H/15,H/20, hour *, day of month *, month *, day of week *".
@@ -518,6 +514,34 @@ apart, starting from a fixed day in a fixed month between April and June"
 describes `0 0 H/10 H(4-6)/10 *`, and reads as `0 0 H/10 H(4-6) *`, which is "3 or
 4 days" and runs in another month under some keys.
 
+### Intervals and triggers
+
+`DescribeSpec` gives an interval as the parser runs it, with a note when that is
+not how it was written. It reads back as it runs:
+
+| Text | Cron spec |
+|---|---|
+| `every 1h30m from when scheduling started` | `@every_start 90m` |
+| `every 1m from when scheduling started (written as 30s, rounded up to the 1m minimum)` | `@every_start 1m` |
+| `every 1s from when scheduling started (written as 1.5s, cut to whole seconds)` | `@every_start 1s` |
+| `every 500ms from Unix epoch`, with a minimum that allows it | `@every_aligned 500ms` |
+| `only when triggered` | `@triggered` |
+
+The note is checked, and does not change the interval. One that gives another
+interval, as in "every 5m from when scheduling started (written as 30s, rounded
+up to the 1m minimum)", is `human.ErrNoteMismatch`.
+
+An interval with a part of a second needs its start, "from Unix epoch" or "from
+when scheduling started", and a parser that runs it as it is. With the default
+minimum of 1 second, "every 1.5s from Unix epoch" is `human.ErrNoCronForm`, as the
+parser cuts it to 1 second. "every 500ms from Unix epoch" is
+`cron.ErrIntervalTooShort`, or `human.ErrNoCronForm` if `EveryRoundUp` rounds it up
+to 1 second. `WithMinEveryInterval(500 * time.Millisecond)` allows both.
+
+"only when triggered" is also the description of `@manual` and `@none`. A time, a
+choice of days or an interval beside it is `human.ErrMisplacedWord`. A time zone
+has no effect.
+
 ## Errors
 
 `Parse` returns a `*cron.ParseErrors`, as the cron parser does. It has the first
@@ -535,7 +559,7 @@ mistake:
 | `human.ErrTimeInvalid` | A time such as "25:00", or "9", which could be one of two |
 | `human.ErrUneven` | An interval that doesn't come out even |
 | `human.ErrNoCronForm` | A schedule that no cron spec stands for, such as "when it falls on" under `DowOrDom` with no star step |
-| `human.ErrNoteMismatch` | A note in parentheses that the list it is about doesn't follow, such as "(every 7 minutes)" after "at minutes 0, 15, 30, and 45"; a clause on short months that is about a day the schedule doesn't have or that every month has, or gives the wrong number of days in a month; a number of runs of seconds, minutes or hours that the `H` items can't give; or a hash key clause that doesn't name each fixed value once |
+| `human.ErrNoteMismatch` | A note in parentheses that the list it is about doesn't follow, such as "(every 7 minutes)" after "at minutes 0, 15, 30, and 45"; a clause on short months that is about a day the schedule doesn't have or that every month has, or gives the wrong number of days in a month; a number of runs of seconds, minutes or hours that the `H` items can't give; a hash key clause that doesn't name each fixed value once; or a note on how an interval was written that gives another interval |
 | `human.ErrLanguageUnsupported` | A language mark other than `@lang-en`, such as `@lang-fr` |
 | `human.ErrNoStandardFields` | The parser inside lacks a field: English needs minute, hour, day of the month, month and day of the week |
 
@@ -551,7 +575,7 @@ A text without the mark gets the cron parser's error.
 
 start:  "@lang-en" [prefix] clause+ [hashkey]   // each kind of clause at most once, but the short clause
 prefix: ("TZ=" | "CRON_TZ=") NAME
-clause: [","] (time | days | month | year | repeat | origin | zone | note | short | alts | domalts)   // note: after a time other than "at" list{clock}, days or years; short: after days; alts, domalts: after the fixed value they are about
+clause: [","] (time | days | month | year | repeat | origin | zone | note | triggered | short | alts | domalts)   // note: "every" after a time other than "at" list{clock}, days or years, "written" with an interval; triggered: with a zone only; short: after days; alts, domalts: after the fixed value they are about
 
 time:    "at" list{clock}
        | ["at" clock "and"] parts      // the clock: a run beside "every hour from …"
@@ -615,7 +639,10 @@ hourstep: "every" INT "hours" ("starting" "with" hour | "during" hour "and" "fro
 span:     "from" list{crange} ["every" "day"] "," spanparts "past" "each" "hour" [note]
 spanparts: secs within | "at" "minutes" values | "every" "second" ("for" minutes | within)   // not "every minute"
 values:   list{INT [thru INT]} | INT ("," INT)+ "," "…" INT     // "..." for "…"
+triggered: "only" "when" "triggered"
 note:     "(" ival [(";" ival)+] ")"
+        | "(" "written" "as" DURATION "," ("cut" "to" | "rounded" "up" "to") "whole" "seconds" ")"
+        | "(" "written" "as" DURATION "," "rounded" "up" "to" "the" DURATION "minimum" ")"
 ival:     "every" [INT] ("second" | "minute" | "hour" | "day") ["," "starting" "over" "each" unit]   // or with an s
         | "every" [INT] "year"                 // or with an s
 

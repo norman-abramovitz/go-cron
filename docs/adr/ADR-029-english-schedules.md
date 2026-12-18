@@ -79,6 +79,14 @@ passed to `WithParser`. Two things did not fit:
     `ErrNoteMismatch`. A text that fits several specs reads as the plainer one:
     "30 runs in every hour, 2 minutes apart, starting from a fixed minute" is
     `H/2`, although `H(1-0)/2` has the same description.
+12. **The description of an interval reads back as the interval runs.** "every
+    1m from when scheduling started (written as 30s, rounded up to the 1m
+    minimum)" is `@every_start 1m`, not 30s: the text says that it runs every
+    minute, and 30s would do so only with that minimum. The note is checked with
+    the parser's own rounding, and one that gives another interval is
+    `ErrNoteMismatch`. An interval with a part of a second that the parser would
+    cut or round is an error, not another interval. "only when triggered" is
+    `@triggered`.
 
 Pinned by: decision 1 by the compiler (`cron` doesn't import `human`); 2 by
 `TestLanguageMark` and `TestLanguageMessages`; 3 by `TestCronSpecs`, `TestSpec`
@@ -94,7 +102,8 @@ and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
 `TestShortMonths` and `TestShortMonthErrors`; 11 by `TestFixedTimes`,
 `TestFixedErrors`, `TestCountedTimes`, `TestCountErrors`,
 `TestHashValuesMatchParser`, `TestFixedDates`, `TestDescribeRoundTrip` and
-`TestDescribeRoundTripHash`.
+`TestDescribeRoundTripHash`; 12 by `TestFractionIntervals`, `TestWrittenNotes`,
+`TestWrittenNoteErrors`, `TestTriggered` and `TestDescribeRoundTripIntervals`.
 
 ## Consequences
 

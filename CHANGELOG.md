@@ -83,6 +83,11 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   minutes or hours that the `H` items can't give, and a clause "the hash key
   fixes …" that doesn't name each fixed value once, are
   `human.ErrNoteMismatch`. What it reads: `docs/HUMAN.md` (#299)
+- The package `human` reads back the descriptions of intervals and triggers:
+  "every 1m from when scheduling started (written as 30s, rounded up to the 1m
+  minimum)", "every 500ms from Unix epoch" for a parser with such a minimum, and
+  "only when triggered". A note that gives another interval is
+  `human.ErrNoteMismatch`. What it reads: `docs/HUMAN.md` (#299)
 
 ### Changed
 - **Behavior change:** a `ParseError` of a kind from another package prints its
