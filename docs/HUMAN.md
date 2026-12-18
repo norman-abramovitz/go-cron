@@ -628,7 +628,8 @@ hashed:   "at" fixed "past" "every" "hour" "from" list{crange} ["and" hour] ["ev
 counted:  count "in" "every" ("minute" | "hour") [cplace] apart
         | toplead "," count "in" "every" "day" apart
         | ("every" "minute" | "at" "minutes" values | "at" fixed) "during" cnt "hours" "in" "every" "day" apart
-        | count "in" "every" ("minute" | "hour" | "day") [hplace] "," "at" overlap
+        | count "in" "every" ("minute" | "hour") [hplace] "," "at" overlap
+        | count "in" "every" "day" "," "at" overlap
         | count "in" "every" "hour" apart "," hourstep
         | count ("within" minutes [hourjoin] | "past" "the" "top" "of" tophours) apart
 toplead:  "at" "the" "top" "of" "the" "hour" | "at" INT ("minute" | "minutes") "past" "the" "hour"
