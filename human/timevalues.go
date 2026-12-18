@@ -233,12 +233,17 @@ func runStep(runs []valueRun) (int, bool) {
 
 // note reads the note after a time in parts or a choice of days or years, if
 // there is one and the text has had none: "(every 7 minutes, starting over each
-// hour)". Each interval in it has to be the step of the list of its unit.
+// hour)". Each interval in it has to be the step of the list of its unit. It
+// also reads the note on how an interval was written.
 func (r *reader) note() error {
-	if r.noted || !r.take("(") {
+	if r.noted || r.next(0) != "(" {
 		return nil
 	}
 	r.noted = true
+	if r.isWrittenNote() {
+		return r.writtenNote()
+	}
+	r.pos++
 	for {
 		if err := r.interval(); err != nil {
 			return err

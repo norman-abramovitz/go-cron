@@ -31,9 +31,10 @@ const (
 	// that the values it is about don't follow, for a clause on short
 	// months, such as "; the 31st runs only in months that have one", that is
 	// about a day the schedule doesn't have or that every month has, or that
-	// gives the wrong number of days in a month, and for a hash key clause,
-	// such as "; the hash key fixes the minute", that does not name each
-	// fixed value once.
+	// gives the wrong number of days in a month, for a hash key clause, such
+	// as "; the hash key fixes the minute", that does not name each fixed
+	// value once, and for a note on how an interval was written, such as
+	// "(written as 1.5s, cut to whole seconds)", that gives another interval.
 	ErrNoteMismatch cron.ParseKindError = "note_mismatch"
 	// ErrNoStandardFields is the kind for English in a parser without one of the
 	// five standard fields.

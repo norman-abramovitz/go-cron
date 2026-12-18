@@ -32,6 +32,7 @@ type phrase struct {
 	nearest []int      // the 15th of each "the weekday nearest the 15th"
 	before  []int      // the 3 of each "3 days before the last day"
 	repeat  *repeat
+	written *written // the note on repeat, if it has one
 	clauses map[clauseKind]span
 	items   []item
 	hashes  []hashItem // the values the hash key fixes, in the order read
@@ -477,9 +478,10 @@ func (r *reader) takesRange(s, words span) bool {
 // isLateNote reports whether a note can come behind the clauses read so far: a
 // time in parts, with or without others behind it, as in "at minutes 0, 15, 30,
 // and 45 past the hour on Monday (every 15 minutes)", or a choice of days of the
-// month or of years. A text has one note.
+// month or of years. A note on how an interval was written can come anywhere, and
+// checkInterval checks it. A text has one note.
 func (r *reader) isLateNote() bool {
-	return !r.noted && (r.phrase.times != nil || len(r.phrase.days) > 0 || len(r.years) > 0)
+	return !r.noted && (r.isWrittenNote() || r.phrase.times != nil || len(r.phrase.days) > 0 || len(r.years) > 0)
 }
 
 // list reads one or more items with commas or "and" between them. read reads
@@ -684,6 +686,7 @@ var knownWords = []string{
 var descriptionWords = []string{
 	"any", wordBefore, "falls", "have", wordIt, "more", "one", "only", wordOr, "run", "runs", "that", "them",
 	wordBetween, wordEither, "fixed", "hash", "key", "fixes", "both", "apart",
+	"written", "as", "rounded", "up", "cut", "whole", "minimum",
 }
 
 // suggestions are the words that a misspelled word is compared with.

@@ -23,15 +23,6 @@ import (
 // another description, but not as one with the same description and other
 // runs.
 var roundTripExempt = map[string]string{
-	// every note
-	"every 1m from when scheduling started (written as 30s, rounded up to the 1m minimum)":     "every note",
-	"every 1s from when scheduling started (written as -1h, rounded up to whole seconds)":      "every note",
-	"every 1s from when scheduling started (written as 01.s.1s, cut to whole seconds)":         "every note",
-	"every 1s from when scheduling started (written as 0s, rounded up to whole seconds)":       "every note",
-	"every 1s from when scheduling started (written as 1.5s, cut to whole seconds)":            "every note",
-	"every 1s from when scheduling started (written as 500ms, rounded up to the 1s minimum)":   "every note",
-	"every 2s from when scheduling started (written as 1.7s, rounded up to whole seconds)":     "every note",
-	"every 2s from when scheduling started (written as 500ms, rounded up to the 1.5s minimum)": "every note",
 	// triggered
 	"only when triggered": "triggered",
 	// never runs

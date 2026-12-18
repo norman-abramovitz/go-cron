@@ -152,11 +152,21 @@ func (r *reader) duration() (*repeat, error) {
 	return rep, r.checkAmount(int(min(d, 1)), s, 1)
 }
 
-// checkInterval returns an error for a duration with a part of a second that
-// has no origin, which only an interval can have.
+// checkInterval returns an error for a duration with a part of a second, or a
+// note on how an interval was written, without an interval, and for a note that
+// doesn't match its interval.
 func (r *reader) checkInterval() error {
-	if rep := r.repeat; rep != nil && rep.fraction.n > 0 && !rep.isInterval() {
+	rep, w := r.repeat, r.written
+	switch {
+	case rep != nil && rep.fraction.n > 0 && !rep.isInterval():
 		return r.fractionError()
+	case w == nil:
+		return nil
+	case !rep.isInterval():
+		return oneError(r.text, w.words, ErrMisplacedWord,
+			"%q goes with an interval, such as \"every 1m from when scheduling started\"", r.at(w.words))
+	case !w.fits(rep.duration):
+		return oneError(r.text, w.words, ErrNoteMismatch, "%q does not match %q", r.at(w.words), r.at(rep.words))
 	}
 	return nil
 }
