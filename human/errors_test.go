@@ -94,6 +94,13 @@ func TestErrors(t *testing.T) {
 		{"on the 1st and the last weekday", cron.ErrOptionRequired, `day of the month: "last weekday" needs the parse option DomW`},
 		{"on the third Friday", cron.ErrOptionRequired, `day of the week: "third Friday" needs the parse option DowNth`},
 		{"on the 1st or on any Monday", cron.ErrOptionRequired, `"or on any Monday" needs the parse option DowOrDom`},
+		// a count names the fewer first, in the noun it counts
+		{"4 or 2 runs in every hour, 15 minutes apart, starting from a fixed minute", human.ErrNoteMismatch, `"4 or 2 runs" has to name the fewer runs first`},
+		{"at midnight on 4 to 2 days in every month, 10 days apart, starting from a fixed day", human.ErrNoteMismatch, `"4 to 2 days" has to name the fewer days first`},
+		{
+			"at midnight on the 1st in 4 or 2 months in every year, 3 months apart, starting from a fixed month", human.ErrNoteMismatch,
+			`"4 or 2 months" has to name the fewer months first`,
+		},
 	} {
 		text := en(tt.text)
 		h := human.New(cron.StandardParser())

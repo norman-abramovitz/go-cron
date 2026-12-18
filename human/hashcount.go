@@ -47,10 +47,11 @@ func (r *reader) count() (runCount, error) {
 		c.hi = number(r.next(0))
 		r.pos++
 	}
-	r.pos++ // the noun
+	noun, _ := unitName(r.next(0)) // "run", "hour", "day" or "month"
+	r.pos++
 	c.words = r.since(start)
 	if or && c.hi <= c.lo {
-		return c, oneError(r.text, c.words, ErrNoteMismatch, "%q has to name the fewer runs first", r.at(c.words))
+		return c, oneError(r.text, c.words, ErrNoteMismatch, "%q has to name the fewer %ss first", r.at(c.words), noun)
 	}
 	return c, nil
 }
