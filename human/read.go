@@ -166,6 +166,9 @@ func readText(text string, checking bool) (*phrase, error) {
 	if err := r.earlyOrigin(); err != nil {
 		return nil, err
 	}
+	if err := r.checkInterval(); err != nil {
+		return nil, err
+	}
 	if err := r.checkRuns(); err != nil {
 		return nil, err
 	}

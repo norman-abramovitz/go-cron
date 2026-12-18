@@ -153,7 +153,7 @@ func TestEveryErrors(t *testing.T) {
 		{"every 18 months", human.ErrNoCronForm, "every 18 months"},
 		{"every 2 years", human.ErrNoCronForm, "every 2 years"},
 		{"every 1500ms", human.ErrNoCronForm, "1500ms"},
-		{"every 250ms from Unix epoch", human.ErrNoCronForm, "250ms"},
+		{"every 250ms from Unix epoch", cron.ErrIntervalTooShort, "every 250ms"},
 		{"every 2M", human.ErrUnknownWord, "2M"},
 		{"at 15 minutes past the hour from Unix epoch", human.ErrMisplacedWord, "from"},
 		{"at the top of the hour from when scheduling started", human.ErrMisplacedWord, "from"},
@@ -232,5 +232,35 @@ func TestEveryCountTooLarge(t *testing.T) {
 	checkErrors(t, cron.FullParser(), []errorTest{
 		{"every 4294967296s", cron.ErrOutOfRange, "4294967296s"},
 		{"every 4294967300s", cron.ErrOutOfRange, "4294967300s"},
+	})
+}
+
+// minEvery is a parser with d as the shortest interval.
+func minEvery(d time.Duration) cron.Parser { return cron.FullParser().WithMinEveryInterval(d) }
+
+// TestFractionIntervals checks the intervals with a part of a second, which
+// depend on the parser's minimum.
+func TestFractionIntervals(t *testing.T) {
+	checkSpecs(t, minEvery(0), []specTest{
+		{"every 500ms from when scheduling started", "@every_start 500ms"},
+		{"from Unix epoch every 250ms", "@every_aligned 250ms"},
+		{"every 100us from Unix epoch", "@every_aligned 100µs"},
+	})
+	checkSpecs(t, minEvery(500*time.Millisecond), []specTest{
+		{"every 1.5s from Unix epoch", "@every_aligned 1.5s"},
+		{"every 1m0.5s from when scheduling started", "@every_start 1m0.5s"},
+	})
+	checkErrors(t, minEvery(0), []errorTest{
+		{"every 1.5s from Unix epoch", human.ErrNoCronForm, "1.5s"},
+		{"every 500ms", human.ErrNoCronForm, "500ms"},
+		{"every 500ms on Monday", human.ErrNoCronForm, "500ms"},
+		{"every 500ms, starting over each minute", human.ErrNoCronForm, "500ms"},
+		{"every 500ms from Unix epoch on Monday", human.ErrMisplacedWord, "on Monday"},
+	})
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"every 500ms from Unix epoch", cron.ErrIntervalTooShort, "every 500ms"},
+	})
+	checkErrors(t, cron.MustNewParser(standardFields|cron.Descriptor|cron.EveryRoundUp), []errorTest{
+		{"every 500ms from Unix epoch", human.ErrNoCronForm, "500ms"},
 	})
 }

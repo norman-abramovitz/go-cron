@@ -134,6 +134,9 @@ func (p Parser) translate(ph *phrase) (string, cron.Schedule, error) {
 	if err != nil {
 		return "", nil, rejected(ph, err)
 	}
+	if err := ph.checkFraction(sched); err != nil {
+		return "", nil, err
+	}
 	return spec, sched, nil
 }
 

@@ -22,6 +22,7 @@ type repeat struct {
 	duration time.Duration // 0 for months
 	origin   string        // the descriptor for an interval, or originRestart
 	words    span          // without the origin
+	fraction span          // the duration, if it has a part of a second
 }
 
 // originRestart is the origin of a repeat that starts over, as a step in a
@@ -139,15 +140,55 @@ func (r *reader) duration() (*repeat, error) {
 		return nil, r.unexpected()
 	}
 	r.pos++
-	if d%time.Second != 0 {
-		return nil, oneError(r.text, s, ErrNoCronForm, "%q is not a whole number of seconds", r.at(s))
-	}
 	if secs := d / time.Second; time.Duration(int(secs)) != secs { // #nosec G115 -- the check itself; only where int has 32 bits
 		e := newError(r.text, s, cron.ErrOutOfRange, "must be at most %d seconds", math.MaxInt)
 		e.Min, e.Max = 1, math.MaxInt
 		return nil, &cron.ParseErrors{e}
 	}
-	return newDuration(d), r.checkAmount(int(min(d, 1)), s, 1)
+	rep := newDuration(d)
+	if rep.unit == "" {
+		rep.unit, rep.fraction = unitSecond, s
+	}
+	return rep, r.checkAmount(int(min(d, 1)), s, 1)
+}
+
+// checkInterval returns an error for a duration with a part of a second that
+// has no origin, which only an interval can have.
+func (r *reader) checkInterval() error {
+	if rep := r.repeat; rep != nil && rep.fraction.n > 0 && !rep.isInterval() {
+		return r.fractionError()
+	}
+	return nil
+}
+
+// fractionError returns the error for the duration of ph's repeat, which has a
+// part of a second that its schedule can't have.
+func (ph *phrase) fractionError() error {
+	s := ph.repeat.fraction
+	return oneError(ph.text, s, ErrNoCronForm, "%q is not a whole number of seconds", ph.at(s))
+}
+
+// checkFraction returns an error if sched, the schedule for ph, doesn't have the
+// part of a second in ph's interval: the parser cuts or rounds it, depending on
+// its minimum.
+func (ph *phrase) checkFraction(sched cron.Schedule) error {
+	rep := ph.repeat
+	if rep == nil || rep.fraction.n == 0 || intervalOf(sched) == rep.duration {
+		return nil
+	}
+	return ph.fractionError()
+}
+
+// intervalOf returns the time from run to run of an interval, or 0 for another
+// schedule.
+func intervalOf(sched cron.Schedule) time.Duration {
+	switch s := sched.(type) {
+	case cron.ConstantDelaySchedule:
+		return s.Delay
+	case cron.AlignedSchedule:
+		return s.Interval
+	}
+	return 0
 }
 
 // isClauseEnd reports whether the next word starts a clause, whatever comes
@@ -188,11 +229,14 @@ func newRepeat(n int, unit string) *repeat {
 	}
 }
 
-// newDuration returns the repeat for a duration of whole seconds.
+// newDuration returns the repeat for a duration, without a unit if it has a part
+// of a second.
 func newDuration(length time.Duration) *repeat {
-	unit := wholeUnits[slices.IndexFunc(wholeUnits, func(unit string) bool {
-		return length%unitLengths[unit] == 0
-	})]
+	i := slices.IndexFunc(wholeUnits, func(unit string) bool { return length%unitLengths[unit] == 0 })
+	if i < 0 {
+		return &repeat{duration: length}
+	}
+	unit := wholeUnits[i]
 	return &repeat{n: int(length / unitLengths[unit]), unit: unit, duration: length}
 }
 
