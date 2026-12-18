@@ -154,11 +154,11 @@ func (ph *phrase) checkValueWrap(dates bool) error {
 	if ph.times == nil {
 		return nil
 	}
-	hours := dates || isPart(ph.times.hours, lastHour)
+	hours := dates || ph.times.lacks(placeHour)
 	if w, ok := ph.wraps[unitMinute]; ok && hours {
 		return ph.wrapError(w, unitHour, "hours, days, months or years")
 	}
-	if w, ok := ph.wraps[unitSecond]; ok && (hours || isPart(ph.times.minutes, mostValue)) {
+	if w, ok := ph.wraps[unitSecond]; ok && (hours || ph.times.lacks(placeMinute)) {
 		return ph.wrapError(w, unitMinute, "minutes, hours, days, months or years")
 	}
 	return nil
@@ -293,11 +293,11 @@ func (ph *phrase) followsStep(unit string, step int) (ok, has bool) {
 	case ph.times == nil:
 		return false, false
 	case unit == unitSecond:
-		return isStep(ph.times.seconds, step), true
+		return ph.times.isStep(placeSecond, step), true
 	case unit == unitMinute:
-		return isStep(ph.times.minutes, step), true
+		return ph.times.isStep(placeMinute, step), true
 	case unit == unitHour:
-		return isStep(ph.times.hours, step), true
+		return ph.times.isStep(placeHour, step), true
 	}
 	return false, false
 }

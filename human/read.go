@@ -34,6 +34,7 @@ type phrase struct {
 	repeat  *repeat
 	clauses map[clauseKind]span
 	items   []item
+	hashes  []hashItem // the values the hash key fixes, in the order read
 
 	weekdays  []int   // the days of the week that are not counted, sorted, 0 to 6
 	join      dayJoin // of dom and dow
@@ -56,6 +57,9 @@ const (
 	clauseRepeat clauseKind = "interval"
 	clauseOrigin clauseKind = "start"
 	clauseZone   clauseKind = "time zone"
+
+	clauseAlts    clauseKind = "choice of a fixed value" // "either minute 0 or …" behind its clause
+	clauseHashKey clauseKind = "hash key"
 )
 
 // clock is a time of the day.
@@ -336,6 +340,9 @@ func fits(text string, s span, suggestion string) bool {
 
 // clause reads a clause and returns its kind.
 func (r *reader) clause() (clauseKind, error) {
+	if kind, read := r.hashClause(); read != nil {
+		return kind, read()
+	}
 	switch r.next(0) {
 	case "at":
 		return clauseTime, r.atClause()
@@ -663,6 +670,7 @@ var knownWords = []string{
 // none.
 var descriptionWords = []string{
 	"any", wordBefore, "falls", "have", wordIt, "more", "one", "only", wordOr, "run", "runs", "that", "them",
+	"between", wordEither, "fixed", "hash", "key", "fixes", "both",
 }
 
 // suggestions are the words that a misspelled word is compared with.

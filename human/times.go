@@ -10,8 +10,13 @@ import (
 )
 
 // timeSet is a time given in parts, as descriptions give it: the seconds,
-// minutes and hours it runs at. A nil list is every value.
-type timeSet struct{ seconds, minutes, hours []int }
+// minutes and hours it runs at. A nil list is every value, unless the field
+// has a value the hash key fixes in hashed.
+type timeSet struct {
+	seconds, minutes, hours []int
+	hashed                  [3][]hashItem // at placeSecond, placeMinute and placeHour
+	spans                   bool          // the hours are read as ranges: "every hour from 9 am thru 5 pm"
+}
 
 // mostValue is the most a second or a minute can be, and lastHour the last
 // hour of the day.
@@ -26,14 +31,15 @@ var partUnits = []string{unitSecond, unitSecond + "s", unitMinute, unitMinute + 
 
 // isTimeParts reports whether a time in parts comes next: "at minutes 0 and
 // 30 past the hour", "at the top of every hour", "every second for minute
-// 30". "every minute" alone is a repeat.
+// 30", "at minute 30 at a fixed hour", "at a fixed minute past the hour".
+// "every minute" alone is a repeat.
 func (r *reader) isTimeParts() bool {
 	if r.next(0) == wordEvery {
 		return (r.next(1) == unitSecond || r.next(1) == unitMinute) && r.isPartJoin(2)
 	}
 	w := r.next(1)
 	return r.next(0) == "at" && (w == "minutes" || w == "seconds" || w == wordThe && r.next(2) == "top" ||
-		isNumber(w) && slices.Contains(partUnits, r.next(2)))
+		isNumber(w) && slices.Contains(partUnits, r.next(2)) || w == unitMinute && isNumber(r.next(2)) || r.isFixed(1))
 }
 
 // isPartJoin reports whether the words n on join minutes or hours to "every
@@ -98,6 +104,8 @@ func (r *reader) topHours(ts *timeSet) error {
 		return r.everyHourFrom(ts)
 	case r.take(wordThe, unitHour):
 		return nil
+	case r.isFixed(0):
+		return r.fixedInto(ts, placeHour)
 	case r.next(0) == wordThe:
 		return r.namedHours(ts)
 	case r.isStepWords():
@@ -108,8 +116,8 @@ func (r *reader) topHours(ts *timeSet) error {
 
 // hourJoin reads the hours after minutes or seconds, if there are any: "past
 // the hour", "in every hour", "during the 9 am hour", "every 2 hours starting
-// with the midnight hour", and after every minute, a range from the first run
-// to the last: "from 9 am thru 5:59 pm".
+// with the midnight hour", "at a fixed hour", and after every minute, a range
+// from the first run to the last: "from 9 am thru 5:59 pm".
 func (r *reader) hourJoin(ts *timeSet) error {
 	switch {
 	case r.take("past", wordThe, unitHour):
@@ -119,14 +127,18 @@ func (r *reader) hourJoin(ts *timeSet) error {
 		return r.everyHourFrom(ts, wordDuring)
 	case r.isStepWords():
 		return r.stepJoin(ts)
-	case ts.minutes == nil && r.next(0) == wordFrom && r.isClock(1):
+	case r.next(0) == "at" && r.isFixed(1): // H16
+		r.pos++
+		return r.fixedInto(ts, placeHour)
+	case ts.isEvery(placeMinute) && r.next(0) == wordFrom && r.isClock(1):
 		ranges, err := r.clockRanges()
 		if err != nil {
 			return err
 		}
 		ends := ts.ends()
-		ends.loose = ts.seconds != nil // "from 9 am thru 5:59 pm" at 5 seconds
+		ends.loose = !ts.isEvery(placeSecond) // "from 9 am thru 5:59 pm" at 5 seconds
 		ts.hours, err = r.hoursOf(ranges, ends)
+		ts.spans = true
 		return err
 	}
 	return nil
@@ -144,6 +156,10 @@ func (r *reader) atParts(ts *timeSet) (bool, error) {
 	case r.take("minutes"):
 		ts.minutes, err = r.values(unitMinute, mostValue)
 		return false, err
+	case r.next(0) == unitMinute: // "minute 30", in front of a fixed hour (H16)
+		return false, r.minuteValues(ts)
+	case r.isFixed(0):
+		return r.fixedParts(ts)
 	case r.take("seconds"):
 		if ts.seconds, err = r.values(unitSecond, mostValue); err != nil {
 			return false, err
@@ -188,6 +204,9 @@ func (r *reader) minuteJoin(ts *timeSet) error {
 		ts.minutes = nil
 		return nil
 	}
+	if r.isFixed(0) {
+		return r.fixedInto(ts, placeMinute)
+	}
 	return r.minuteValues(ts)
 }
 
@@ -222,7 +241,7 @@ func (r *reader) minuteValues(ts *timeSet) error {
 
 // fields returns the second, minute and hour fields of a cron spec for ts.
 func (ts *timeSet) fields() (second, minute, hour string) {
-	return fieldOf(ts.seconds, mostValue), fieldOf(ts.minutes, mostValue), fieldOf(ts.hours, lastHour)
+	return ts.field(placeSecond), ts.field(placeMinute), ts.field(placeHour)
 }
 
 // fieldOf returns list, values from 0 to most, as a cron field: "*" for nil,

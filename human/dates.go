@@ -477,10 +477,10 @@ func (r *reader) ordinal() (int, error) {
 
 // isShortMonths reports whether a clause about days that some months lack comes
 // next, behind the choice of days: "; the 31st runs only in months that have
-// one".
+// one". The hash key clause is not one.
 func (r *reader) isShortMonths() bool {
 	_, ok := r.clauses[clauseDays]
-	return ok && r.next(0) == ";" && (r.next(1) == wordThe || r.next(1) == wordIt || r.isBefore(1))
+	return ok && r.next(0) == ";" && (r.next(1) == wordThe || r.next(1) == wordIt || r.isBefore(1)) && !r.isHashKey()
 }
 
 // shortMonths reads the clauses that isShortMonths finds. Like a note, each has

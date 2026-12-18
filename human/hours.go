@@ -10,15 +10,18 @@ import (
 
 // namedHours reads hours by name and the "in every day" that may follow them,
 // or after one hour, a range: "the midnight hour and every hour from 6 pm
-// thru 11 pm". join is the words in front of "every hour".
+// thru 11 pm", or a fixed hour. join is the words in front of "every hour".
 func (r *reader) namedHours(ts *timeSet, join ...string) error {
+	if r.isFixed(0) {
+		return r.fixedInto(ts, placeHour)
+	}
 	var err error
 	if ts.hours, err = r.hourNames(); err != nil {
 		return err
 	}
 	if len(ts.hours) == 1 && r.take(slices.Concat([]string{wordAnd}, join, []string{wordEvery, unitHour})...) {
 		more, err := r.hourRange()
-		ts.hours = unique(append(ts.hours, more...))
+		ts.hours, ts.spans = unique(append(ts.hours, more...)), true
 		return err
 	}
 	return r.inEveryDay()
@@ -47,6 +50,7 @@ func (r *reader) everyHourFrom(ts *timeSet, join ...string) error {
 	if ts.hours, err = r.hourRange(); err != nil {
 		return err
 	}
+	ts.spans = true
 	if lead := r.lead; lead != nil {
 		r.lead = nil
 		return r.addRun(ts, lead)
@@ -330,8 +334,8 @@ type runEnds struct {
 // ends returns the first and last run in an hour of ts.
 func (ts *timeSet) ends() runEnds {
 	var e runEnds
-	e.first.minute, e.last.minute = firstLast(ts.minutes)
-	e.first.second, e.last.second = firstLast(ts.seconds)
+	e.first.minute, e.last.minute = firstLast(ts.endList(placeMinute))
+	e.first.second, e.last.second = firstLast(ts.endList(placeSecond))
 	return e
 }
 
