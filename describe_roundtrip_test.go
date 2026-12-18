@@ -79,12 +79,18 @@ var roundTripExempt = map[string]string{
 // from the start of 2027 and from a leap day, or as many as there are.
 func sameRuns(t *testing.T, a, b cron.Schedule) bool {
 	t.Helper()
+	return sameRunsFor(t, a, b, 20)
+}
+
+// sameRunsFor is sameRuns over the next n runs.
+func sameRunsFor(t *testing.T, a, b cron.Schedule, n int) bool {
+	t.Helper()
 	for _, from := range []time.Time{
 		time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2028, 2, 27, 0, 0, 0, 0, time.UTC),
 	} {
 		x, y := from, from
-		for range 20 {
+		for range n {
 			x, y = a.Next(x), b.Next(y)
 			if !x.Equal(y) {
 				return false
@@ -192,12 +198,18 @@ func mustParse(t *testing.T, p cron.Parser, spec string) cron.Schedule {
 // race detector and coverage.
 func runsAs(t *testing.T, want, got cron.Schedule) bool {
 	t.Helper()
+	return runsAsFor(t, want, got, 20)
+}
+
+// runsAsFor is runsAs over the next n runs.
+func runsAsFor(t *testing.T, want, got cron.Schedule, n int) bool {
+	t.Helper()
 	if reflect.DeepEqual(want, got) {
 		return true
 	}
 	wantBits, isSpec := timeBits(want)
 	gotBits, ok := timeBits(got)
-	return ok == isSpec && gotBits == wantBits && sameRuns(t, want, got)
+	return ok == isSpec && gotBits == wantBits && sameRunsFor(t, want, got, n)
 }
 
 // describesBack reports whether spec, a reading of the golden g, has its
@@ -513,4 +525,238 @@ func sameYears(a, b cron.Schedule) bool {
 		}
 	}
 	return true
+}
+
+// hashBounds are the least and most values of the fields of a spec with
+// seconds: second, minute, hour, day of the month, month and day of the week.
+// The day of the week stops at 6, as the parser's 7 is a second Sunday.
+var hashBounds = [6][2]int{{0, 59}, {0, 59}, {0, 23}, {1, 31}, {1, 12}, {0, 6}}
+
+// hashShapes are the shapes of the H items that randomHashItem makes.
+var hashShapes = []string{"H", "H(a-b)", "H(b-a)", "H/n", "H(a-b)/n", "H(b-a)/n"}
+
+// randomHashRange returns the ends of a range in a field from lo thru hi, and
+// its size. The range has two values or more and is not the whole field. A
+// range of the whole field, H(0-59) or the wrapped H(33-32), fits several
+// specs: it is read as H, which runs differently under some keys. A range of
+// one value, H(5-5), is the value 5: it is read as a plain value, which beside
+// a wrapped plain hour range is written as a list (0-14,17-23) and does not
+// describe back.
+func randomHashRange(r *rand.Rand, lo, hi int) (a, b, size int) {
+	field := hi - lo + 1
+	for {
+		a, b = lo+r.IntN(field), lo+r.IntN(field)
+		size = (b-a+field)%field + 1
+		if a != b && size < field {
+			return a, b, size
+		}
+	}
+}
+
+// randomHashItem returns an H item of a field from lo thru hi, of one of the
+// shapes of hashShapes. A step is at most half the field and less than the
+// size of its range: a step at or past the size of its range is one fixed
+// value, which fits several specs.
+func randomHashItem(r *rand.Rand, lo, hi int) string {
+	field := hi - lo + 1
+	switch r.IntN(6) {
+	case 0:
+		return "H"
+	case 1:
+		return "H/" + strconv.Itoa(2+r.IntN(field/2-1))
+	case 2, 3:
+		a, b, _ := randomHashRange(r, lo, hi)
+		return fmt.Sprintf("H(%d-%d)", a, b)
+	default:
+		a, b, size := randomHashRange(r, lo, hi)
+		for size < 3 { // too short for a step
+			a, b, size = randomHashRange(r, lo, hi)
+		}
+		return fmt.Sprintf("H(%d-%d)/%d", a, b, 2+r.IntN(min(field/2, size-1)-1))
+	}
+}
+
+// hashShape returns the shape of item, an H item of randomHashItem, from
+// hashShapes.
+func hashShape(item string) string {
+	var a, b int
+	if _, err := fmt.Sscanf(item, "H(%d-%d)", &a, &b); err != nil && item == "H" {
+		return "H"
+	} else if err != nil {
+		return "H/n"
+	}
+	shape := "H(a-b)"
+	if a > b {
+		shape = "H(b-a)"
+	}
+	if strings.Contains(item, "/") {
+		shape += "/n"
+	}
+	return shape
+}
+
+// randomPlain returns a plain field from lo thru hi: *, a value, a range of
+// three values or more, or two values. It makes no range that wraps past the
+// end of the field and no range of two values: the reader writes those as a
+// list, 0-5,20-23 or 7,8, which DescribeSpec gives in other words than 20-5
+// or 7-8, with or without H.
+func randomPlain(r *rand.Rand, lo, hi int) string {
+	a, b := lo+r.IntN(hi-lo+1), lo+r.IntN(hi-lo+1)
+	a, b = min(a, b), max(a, b)
+	switch k := r.IntN(5); {
+	case k < 2:
+		return "*"
+	case k == 2 || a == b:
+		return strconv.Itoa(a)
+	case k == 3 && b-a > 1:
+		return fmt.Sprintf("%d-%d", a, b)
+	default:
+		return fmt.Sprintf("%d,%d", a, b)
+	}
+}
+
+// shortMonthStep reports whether dom, the day of the month, is a step over a
+// range that wraps or passes the 28th, beside month, a plain field other than
+// *. Such a step can leave at most one day in each of the months, as
+// H(28-31)/3 does in February: it is described as a fixed day and read
+// without the step, so it fits several specs.
+func shortMonthStep(dom, month string) bool {
+	var a, b, n int
+	if _, err := fmt.Sscanf(dom, "H(%d-%d)/%d", &a, &b, &n); err != nil {
+		return false
+	}
+	return month != "*" && !strings.HasPrefix(month, "H") && (a > b || b > 28)
+}
+
+// randomHashSpec returns a spec with seconds whose fields are plain but for
+// one or two, which are one H item each, and the shapes of those items. No H
+// item stands beside a plain value in its field: such a field is given field
+// by field, or fits several specs. Beside a fixed minute or hour, the second
+// is 0: DescribeSpec gives another second beside them field by field.
+func randomHashSpec(r *rand.Rand) (spec string, shapes []string) {
+	fields := make([]string, len(hashBounds))
+	for i, b := range hashBounds {
+		fields[i] = randomPlain(r, b[0], b[1])
+	}
+	for _, i := range r.Perm(len(fields))[:1+r.IntN(2)] {
+		fields[i] = randomHashItem(r, hashBounds[i][0], hashBounds[i][1])
+	}
+	for shortMonthStep(fields[3], fields[4]) {
+		fields[3] = randomHashItem(r, hashBounds[3][0], hashBounds[3][1])
+	}
+	if !strings.HasPrefix(fields[0], "H") && (strings.HasPrefix(fields[1], "H") || strings.HasPrefix(fields[2], "H")) {
+		fields[0] = "0"
+	}
+	for _, f := range fields {
+		if strings.HasPrefix(f, "H") {
+			shapes = append(shapes, hashShape(f))
+		}
+	}
+	return strings.Join(fields, " "), shapes
+}
+
+// isLiteral reports whether desc gives a spec field by field.
+func isLiteral(desc string) bool {
+	return strings.HasPrefix(desc, "second ") || strings.HasPrefix(desc, "minute ")
+}
+
+// readsBackHash reports whether the description of spec, which p parses,
+// reads as a spec that describes back to it and runs as spec does under 8
+// keys, over 400 runs, so that a plain hour range behind a fixed minute is
+// reached. It returns errSkipped for a description given field by field or
+// one that never runs.
+func readsBackHash(t *testing.T, p cron.Parser, spec string) (string, error) {
+	t.Helper()
+	desc, err := p.DescribeSpec(spec)
+	if err != nil {
+		t.Fatalf("DescribeSpec(%q): %v", spec, err)
+	}
+	if desc == "never runs" || isLiteral(desc) {
+		return desc, errSkipped
+	}
+	got, err := human.New(p.WithHashKey("describe")).Spec("@lang-en " + desc)
+	if err != nil {
+		return desc, err
+	}
+	if back, err := p.DescribeSpec(got); err != nil || back != desc {
+		return desc, fmt.Errorf("%w: %s: %q", errOtherText, got, back)
+	}
+	for _, key := range hashKeys[:8] {
+		keyed := p.WithHashKey(key)
+		if !runsAsFor(t, mustParse(t, keyed, spec), mustParse(t, keyed, got), 400) {
+			return desc, fmt.Errorf("%w under %q: %s", errOtherRuns, key, got)
+		}
+	}
+	return desc, nil
+}
+
+// TestDescribeRoundTripHash reads back the descriptions of random specs with
+// H in one or two fields, under a parser with seconds and Hash. Every
+// description that is not skipped has to read, describe back and run as its
+// spec under 8 keys.
+func TestDescribeRoundTripHash(t *testing.T) {
+	const n = 2000
+	p := cron.FullParser()
+	r := rand.New(rand.NewPCG(299, 3)) // fixed seed: the same specs on every run
+	outcomes := map[string]int{}
+	made, read := map[string]int{}, map[string]int{}
+	for range n {
+		spec, shapes := randomHashSpec(r)
+		for _, s := range shapes {
+			made[s]++
+		}
+		desc, err := readsBackHash(t, p, spec)
+		outcome := hashOutcome(desc, err)
+		outcomes[outcome]++
+		switch outcome {
+		case "read":
+			for _, s := range shapes {
+				read[s]++
+			}
+		case "never runs", "field by field":
+		default:
+			t.Errorf("%q (%s) does not read back as its spec: %v", desc, spec, err)
+		}
+	}
+	checkHashCounts(t, n, outcomes, made, read)
+}
+
+// hashOutcome names what readsBackHash gave for desc: "read", one of the two
+// reasons to skip it, or the kind of its error.
+func hashOutcome(desc string, err error) string {
+	switch {
+	case err == nil:
+		return "read"
+	case errors.Is(err, errSkipped) && desc == "never runs":
+		return "never runs"
+	case errors.Is(err, errSkipped):
+		return "field by field"
+	case errors.Is(err, errOtherRuns):
+		return "other runs"
+	case errors.Is(err, errOtherText):
+		return "other text"
+	default:
+		return "no reading"
+	}
+}
+
+// checkHashCounts logs what TestDescribeRoundTripHash made, skipped and read,
+// and fails when more than 60% of its n specs were skipped or a shape of
+// hashShapes was never read.
+func checkHashCounts(t *testing.T, n int, outcomes, made, read map[string]int) {
+	t.Helper()
+	skipped := outcomes["never runs"] + outcomes["field by field"]
+	t.Logf("%d of %d random specs skipped (%.1f%%): %d never run, %d given field by field",
+		skipped, n, 100*float64(skipped)/float64(n), outcomes["never runs"], outcomes["field by field"])
+	t.Logf("%d read back; %d with other runs, %d with another description, %d not read",
+		outcomes["read"], outcomes["other runs"], outcomes["other text"], outcomes["no reading"])
+	for _, s := range hashShapes {
+		t.Logf("%-8s made %4d, read back %4d", s, made[s], read[s])
+		if read[s] == 0 {
+			t.Errorf("no spec with an item %s read back", s)
+		}
+	}
+	if skipped*5 > n*3 {
+		t.Errorf("%d of %d random specs skipped, want at most 60%%", skipped, n)
+	}
 }
