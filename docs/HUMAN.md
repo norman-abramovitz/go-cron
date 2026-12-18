@@ -504,8 +504,12 @@ minutes 0 and 29", as the two can be the same minute: the description says "1 or
 days in every month, 10 days apart, starting from a fixed day" is `0 0 H/10 * *`.
 
 A few descriptions fit more than one spec, and read as the plainer one, which runs
-at other times under some keys. "30 runs in every hour, 2 minutes apart, starting
-from a fixed minute" describes `H/2` and `H(1-0)/2`, and reads as `H/2`; "at 9 am
+at other times under some keys. Most often, a step at or past the size of its
+range takes one value, and its description reads without the step:
+`H/100 * * * *` is "at a fixed minute past the hour" and reads as `H * * * *`,
+and `H(21-47)/35` in the seconds is "a fixed second between seconds 21 and 47"
+and reads as `H(21-47)`. "30 runs in every hour, 2 minutes apart, starting from
+a fixed minute" describes `H/2` and `H(1-0)/2`, and reads as `H/2`; "at 9 am
 on a fixed day of the week" describes `0 9 * * H` and `0 9 * * H(0-6)`, and reads
 as `0 9 * * H`. As the number of days is not checked, a step of months that leaves
 one month reads without its step: "at midnight on 3 days of the month, 10 days
