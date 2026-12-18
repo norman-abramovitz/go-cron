@@ -56,6 +56,18 @@ func FuzzParse(f *testing.F) {
 		"at midnight on the 25th thru 5th of the month", "at midnight every day in years 2027 thru 2030 and 2035",
 		"at midnight every day in years 2027 and 2029 thru 2031", "at midnight on the 1st and 15th of the month (every 2 days)",
 		"at midnight every day in years 2027, 2034, 2041, … 2097 (every 8 years)",
+		// descriptions with fixed values
+		"at a fixed minute past the hour, either between minutes 0 and 10 or between minutes 50 and 59; the hash key fixes the minute",
+		"at a fixed minute at a fixed hour every day; the hash key fixes the minute",
+		"at a fixed minute past the hour; the hash key fixes the minute",
+		"at a fixed second at the top of a fixed hour every day",
+		"at a fixed second within minutes 0 thru 5 and 20 thru 23 in every hour",
+		"4 or 5 runs in every hour between minutes 50 and 10, 5 minutes apart, starting from a fixed minute; the hash key fixes the minute",
+		"1 or 2 runs in every hour, at a fixed minute and a fixed minute, either minute 0 or between minutes 50 and 59",
+		"at midnight on a fixed day of the month, either between the 1st and 5th or on the 31st; the hash key fixes the day",
+		"at 9 am on 3 or 4 days in every week, 2 days apart, starting from a fixed day; the hash key fixes the day",
+		"at midnight on the 1st of the month, either the 1st or between the 10th and 31st",
+		"at 12 am on a fixed day of the month or on any Monday; the hash key fixes the day",
 		// odd characters
 		"every 5 minuteſ", "evry – 5", "daily \xff", "İ daily", "daily\x00", "every 9223372036854775807 minutes",
 	} {
