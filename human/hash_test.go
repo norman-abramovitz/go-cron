@@ -104,6 +104,40 @@ func TestFixedErrors(t *testing.T) {
 	})
 }
 
+// TestMinuteBeforeFixedHourOnly verifies that "at minute N" reads only in front
+// of a fixed hour (H16). Elsewhere it is the error it was before the fixed
+// values, at the same words.
+func TestMinuteBeforeFixedHourOnly(t *testing.T) {
+	t.Parallel()
+	h := human.New(cron.FullParser().WithHashKey("job"))
+	for _, tt := range []struct {
+		text, got string
+		offset    int // in the text without its mark
+	}{
+		{"at minute 30", "minute", 3},
+		{"at minute 30 past the hour", "minute", 3},
+		{"at minute 30 every day", "minute", 3},
+		{"at minute 30 in every hour", "minute", 3},
+		{"at minute 30 during the 9 am hour", "minute", 3},
+		{"at minute 30 at 9 am", "minute", 3},
+		{"at minute 30 at a fixed second", "minute", 3},
+		{"at minute 30 at a fixed minute", "minute", 3},
+		{"every minute, at minute 30", "minute", 17},
+		{"at 9 am and at minute 30 past every hour from 6 pm thru 11 pm", "minute", 15},
+		{"from 9 am thru 5 pm, at minute 30 past each hour", "at", 21},
+	} {
+		text := en(tt.text)
+		sched, err := h.Parse(text)
+		if sched != nil || !errors.Is(err, human.ErrMisplacedWord) {
+			t.Errorf("Parse(%q) = %v, %v, want the kind %s", text, sched, err, human.ErrMisplacedWord)
+			continue
+		}
+		if e := parseError(t, text, err); e.Got != tt.got || e.Offset != len(en(""))+tt.offset {
+			t.Errorf("%q: got %q at %d, want %q at %d", text, e.Got, e.Offset, tt.got, len(en(""))+tt.offset)
+		}
+	}
+}
+
 // TestFixedNeedsKey verifies that a fixed value needs a parser with a hash key
 // and the Hash option, and that the errors point at its words.
 func TestFixedNeedsKey(t *testing.T) {

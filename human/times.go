@@ -40,7 +40,15 @@ func (r *reader) isTimeParts() bool {
 	}
 	w := r.next(1)
 	return r.next(0) == "at" && (w == "minutes" || w == "seconds" || w == wordThe && r.next(2) == "top" ||
-		isNumber(w) && slices.Contains(partUnits, r.next(2)) || w == unitMinute && isNumber(r.next(2)) || r.isFixed(1))
+		isNumber(w) && slices.Contains(partUnits, r.next(2)) || r.isMinuteAtFixedHour(1) || r.isFixed(1))
+}
+
+// isMinuteAtFixedHour reports whether "minute 30 at a fixed hour" starts n
+// words on. One minute follows "at" only in front of a fixed hour (H16); "at
+// minute 30" alone, or before anything else, is not a time in parts.
+func (r *reader) isMinuteAtFixedHour(n int) bool {
+	return r.next(n) == unitMinute && isNumber(r.next(n+1)) && r.next(n+2) == "at" && r.isFixed(n+3) &&
+		r.next(n+5) == unitHour
 }
 
 // isPartJoin reports whether the words n on join minutes or hours to "every
