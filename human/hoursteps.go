@@ -111,6 +111,7 @@ func (r *reader) stepJoin(ts *timeSet) error {
 	if ts.hours, err = r.stepHours(st); err != nil {
 		return err
 	}
+	ts.step = st.n
 	return r.inEveryDay()
 }
 

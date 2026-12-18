@@ -16,6 +16,7 @@ type timeSet struct {
 	seconds, minutes, hours []int
 	hashed                  [3][]hashItem // at placeSecond, placeMinute and placeHour
 	spans                   bool          // the hours are read as ranges: "every hour from 9 am thru 5 pm"
+	step                    int           // the hours are read as an hour step of that many hours, or 0
 }
 
 // mostValue is the most a second or a minute can be, and lastHour the last
@@ -116,11 +117,14 @@ func (r *reader) topHours(ts *timeSet) error {
 
 // hourJoin reads the hours after minutes or seconds, if there are any: "past
 // the hour", "in every hour", "during the 9 am hour", "every 2 hours starting
-// with the midnight hour", "at a fixed hour", and after every minute, a range
-// from the first run to the last: "from 9 am thru 5:59 pm".
+// with the midnight hour", "at a fixed hour", a hashed step, "during 4 hours
+// in every day, 6 hours apart, starting from a fixed hour", and after every
+// minute, a range from the first run to the last: "from 9 am thru 5:59 pm".
 func (r *reader) hourJoin(ts *timeSet) error {
 	switch {
 	case r.take("past", wordThe, unitHour):
+	case r.isHourCount(): // H14, H22
+		return r.hourCount(ts)
 	case r.take(wordDuring):
 		return r.namedHours(ts, "in")
 	case r.take("in", wordEvery, unitHour):

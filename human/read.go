@@ -36,6 +36,9 @@ type phrase struct {
 	items   []item
 	hashes  []hashItem // the values the hash key fixes, in the order read
 
+	runs      runCount // the runs of a field of times that the text counts, if it does
+	runsPlace int      // the place of that field in times
+
 	weekdays  []int   // the days of the week that are not counted, sorted, 0 to 6
 	join      dayJoin // of dom and dow
 	joinWords span    // from "when" or "or" to the last day
@@ -160,6 +163,9 @@ func readText(text string, checking bool) (*phrase, error) {
 		}
 	}
 	if err := r.earlyOrigin(); err != nil {
+		return nil, err
+	}
+	if err := r.checkRuns(); err != nil {
 		return nil, err
 	}
 	return &r.phrase, nil
@@ -670,7 +676,7 @@ var knownWords = []string{
 // none.
 var descriptionWords = []string{
 	"any", wordBefore, "falls", "have", wordIt, "more", "one", "only", wordOr, "run", "runs", "that", "them",
-	"between", wordEither, "fixed", "hash", "key", "fixes", "both",
+	"between", wordEither, "fixed", "hash", "key", "fixes", "both", "apart",
 }
 
 // suggestions are the words that a misspelled word is compared with.

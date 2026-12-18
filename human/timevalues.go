@@ -109,8 +109,8 @@ func (l *valueList) item() (bool, error) {
 	case isEllipsis(r.next(0)):
 		r.pos++
 		return true, l.ellipsis()
-	case len(l.runs) > 0 && (!isNumber(r.next(0)) || r.isBefore(0)):
-		return false, nil // the list ends
+	case len(l.runs) > 0 && (!isNumber(r.next(0)) || r.isBefore(0) || r.isApart(0)):
+		return false, nil // the list ends, as before "15 seconds apart"
 	}
 	start := r.pos
 	lo, err := r.bounded(l.unit, l.least, l.most, r.pos-1)

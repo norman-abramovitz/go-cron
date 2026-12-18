@@ -84,28 +84,30 @@ func (ts *timeSet) field(place int) string {
 }
 
 // plainField returns the plain values of the field at place as a cron field.
-// Hours read as ranges are one range when they run past midnight.
+// Hours read as ranges, or as an hour step over ranges, are one range when
+// they run past midnight: "20-5", "20-10/2".
 func (ts *timeSet) plainField(place int) string {
 	list := ts.lists()[place]
-	if place == placeHour && ts.spans {
-		if wrapped, ok := wrappedHours(list); ok {
+	if place == placeHour && (ts.spans || ts.step > 0) {
+		if wrapped, ok := wrappedHours(list, max(ts.step, 1)); ok {
 			return wrapped
 		}
 	}
 	return fieldOf(list, timeMost[place])
 }
 
-// wrappedHours returns list, sorted hours, as one range past midnight, "20-5"
-// for 0 thru 5 and 20 thru 23, if it is one: it has midnight and 11 pm, and
-// one gap.
-func wrappedHours(list []int) (string, bool) {
-	n := len(list)
-	if n < 2 || list[0] != 0 || list[n-1] != lastHour {
+// wrappedHours returns list, sorted hours n apart, as one range past
+// midnight, "20-5" for 0 thru 5 and 20 thru 23, "20-10/2" for every 2 hours
+// from 8 pm thru 10 am, if it is one: its last hour and n are its first hour
+// of the next day, and it has one gap.
+func wrappedHours(list []int, n int) (string, bool) {
+	k := len(list)
+	if k < 2 || list[0]+lastHour+1-list[k-1] != n {
 		return "", false
 	}
 	gap := 0
-	for i := 1; i < n; i++ {
-		if list[i] == list[i-1]+1 {
+	for i := 1; i < k; i++ {
+		if list[i] == list[i-1]+n {
 			continue
 		}
 		if gap > 0 {
@@ -114,9 +116,13 @@ func wrappedHours(list []int) (string, bool) {
 		gap = i
 	}
 	if gap == 0 {
-		return "", false // every hour
+		return "", false // every hour, or one step over the whole day
 	}
-	return strconv.Itoa(list[gap]) + "-" + strconv.Itoa(list[gap-1]), true
+	wrapped := strconv.Itoa(list[gap]) + "-" + strconv.Itoa(list[gap-1])
+	if n > 1 {
+		wrapped += "/" + strconv.Itoa(n)
+	}
+	return wrapped, true
 }
 
 // hasHash reports whether a field of ts has an H item.
@@ -170,7 +176,11 @@ func (r *reader) fixedInto(ts *timeSet, place int) error {
 // minute", and a range, if one follows: "between minutes 0 and 29", "between
 // the hours of 9 am and 5 pm", or ", either minute 0 or between minutes 50 and
 // 59," which a comma closes.
-func (r *reader) fixed(field string) (hashItem, error) {
+func (r *reader) fixed(field string) (hashItem, error) { return r.fixedValue(field, true) }
+
+// fixedValue is fixed. alts is whether a choice of the range, ", either …",
+// can follow the value.
+func (r *reader) fixedValue(field string, alts bool) (hashItem, error) {
 	start := r.pos
 	r.pos += 2 // "a fixed"
 	if r.next(0) != field {
@@ -184,7 +194,7 @@ func (r *reader) fixed(field string) (hashItem, error) {
 		err = r.hourSpan(&h)
 	case field != unitHour && r.take("between"):
 		err = r.between(&h)
-	case r.next(0) == "," && r.next(1) == wordEither && r.altsField(1) == field:
+	case alts && r.next(0) == "," && r.next(1) == wordEither && r.altsField(1) == field:
 		r.pos++
 		if err = r.alts(&h); err == nil {
 			r.take(",")
@@ -431,13 +441,17 @@ func isKeyUnit(unit string) bool { return slices.Contains(slices.Collect(maps.Va
 
 // hashClause returns the kind of a clause about fixed values, and what reads
 // it: a late choice of a fixed value, "either minute 0 or between minutes 50
-// and 59", or the hash key clause. It returns nil for another clause.
+// and 59", the hash key clause, or a time whose runs are counted, "4 runs in
+// every hour, 15 minutes apart, starting from a fixed minute". It returns nil
+// for another clause.
 func (r *reader) hashClause() (kind clauseKind, read func() error) {
 	switch {
 	case r.isHashKey():
 		return clauseHashKey, r.hashKey
 	case r.next(0) == wordEither:
 		return clauseAlts, r.lateAlts
+	case r.isCounted():
+		return clauseTime, r.counted
 	}
 	return "", nil
 }

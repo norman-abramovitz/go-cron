@@ -202,11 +202,18 @@ type clockSpan struct {
 // wraps reports whether cs runs past midnight.
 func (cs clockSpan) wraps() bool { return cs.hi.hour < cs.lo.hour }
 
-// isClock reports whether the word n on starts a clock time. The number in "3
-// days before the last day" doesn't.
+// isClock reports whether the word n on starts a clock time. The numbers in "3
+// days before the last day" and "15 minutes apart" don't.
 func (r *reader) isClock(n int) bool {
 	w := r.next(n)
-	return w == "midnight" || w == "noon" || clockPattern.MatchString(w) && !r.isBefore(n)
+	return w == "midnight" || w == "noon" || clockPattern.MatchString(w) && !r.isBefore(n) && !r.isApart(n)
+}
+
+// isApart reports whether the distance of a step, "15 minutes apart", starts
+// n words on.
+func (r *reader) isApart(n int) bool {
+	_, unit := unitName(r.next(n + 1))
+	return unit && r.next(n+2) == "apart"
 }
 
 // clockRanges reads "from" and the ranges of clock times after it: "from 9
