@@ -1753,9 +1753,9 @@ type NamedParser interface {
 }
 ```
 
-NamedParser is an optional interface for a ScheduleParser. A `Cron` calls ParseNamed, not Parse, for a spec with an `H` expression of a job with a name, so that the parser can use the name as the hash key, as the built-in `Parser` does. The method name is one `Parser` does not have, so a wrapper that embeds `Parser` does not provide it by accident. The parser of package `human` implements it.
+NamedParser is an optional interface for a ScheduleParser. A `Cron` calls ParseNamed, not Parse, for every job with a name, so that the parser can use the name as the hash key, as the built-in `Parser` does for a spec with an `H` expression. The method name is one `Parser` does not have, so a wrapper that embeds `Parser` does not provide it by accident. The parser of package `human` implements it.
 
-`Cron` calls ParseNamed for a named job whose spec has a word that starts with `H`, which can be more than the `H` expressions, and from `ValidateSpec` with the stand-in name `"validate"`. So ParseNamed has to accept every spec that Parse accepts, and not rely on the name belonging to a job. A wrapper of a NamedParser that changes Parse has to change ParseNamed too, or `Cron` calls the inner one.
+`Cron` calls ParseNamed for every named job, whether or not its spec has a word that starts with `H`, because only the parser knows which of its words need a hash key: a text in English names a fixed value in words. It also calls it from `ValidateSpec` with the stand-in name `"validate"`. So ParseNamed has to accept every spec that Parse accepts, give what Parse gives for a spec that needs no key, and not rely on the name belonging to a job. A wrapper of a NamedParser that changes Parse has to change ParseNamed too, or `Cron` calls the inner one.
 
 ---
 

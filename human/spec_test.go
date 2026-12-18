@@ -5,6 +5,8 @@ package human_test
 
 import (
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 
 	cron "github.com/netresearch/go-cron"
@@ -24,8 +26,16 @@ func checkSpecs(t *testing.T, p cron.Parser, tests []specTest) {
 			t.Errorf("Spec(%q) = %q, %v, want %q", text, got, err, tt.want)
 			continue
 		}
-		if _, err := h.Parse(text); err != nil {
+		sched, err := h.Parse(text)
+		if err != nil {
 			t.Errorf("Parse(%q): %v", text, err)
+			continue
+		}
+		// A Cron reads the text of every named job with ParseNamed, which has
+		// to give what Parse gives when there is no fixed value.
+		if named, err := h.ParseNamed(text, "job-a"); !strings.Contains(tt.want, "H") &&
+			(err != nil || !reflect.DeepEqual(named, sched)) {
+			t.Errorf("ParseNamed(%q) = %v, %v, want %v", text, named, err, sched)
 		}
 	}
 }

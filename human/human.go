@@ -84,7 +84,8 @@ func (p Parser) Parse(text string) (cron.Schedule, error) {
 }
 
 // ParseNamed is Parse for the job called name, which is the hash key of an H
-// expression in a cron spec.
+// expression in a cron spec and of a fixed value in English. A [cron.Cron]
+// calls it for every named job; a text with neither reads as with Parse.
 func (p Parser) ParseNamed(text, name string) (cron.Schedule, error) {
 	p.cron = p.cron.WithHashKey(name)
 	return p.Parse(text)

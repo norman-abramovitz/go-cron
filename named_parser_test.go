@@ -25,8 +25,9 @@ func (p namesParser) ParseNamed(spec, name string) (Schedule, error) {
 	return p.ParseWithHashKey(spec, name)
 }
 
-// TestNamedParser verifies that a custom parser gets the name of a job whose
-// spec has an H expression.
+// TestNamedParser verifies that a custom parser gets the name of every named
+// job, also one whose spec has no H expression: a text in English names its
+// fixed values in words that do not start with H.
 func TestNamedParser(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -34,7 +35,8 @@ func TestNamedParser(t *testing.T) {
 	}{
 		{spec: "H * * * *", name: "job-a", want: "job-a"},
 		{spec: "H * * * *"},
-		{spec: "0 * * * *", name: "job-a"},
+		{spec: "0 * * * *", name: "job-a", want: "job-a"},
+		{spec: "0 * * * *"},
 	} {
 		var names []string
 		c := New(WithParser(namesParser{hashParser().WithHashKey("key"), &names}))
@@ -93,18 +95,37 @@ func TestNamedParserValidateSpec(t *testing.T) {
 }
 
 // TestNamedParserUpdates verifies that the methods that add or update a named
-// entry give its name to a NamedParser.
+// entry give its name to a NamedParser, with and without an H expression.
 func TestNamedParserUpdates(t *testing.T) {
 	t.Parallel()
-	var names []string
-	c := New(WithParser(namesParser{hashParser(), &names}))
-	if _, err := c.UpsertJob("H * * * *", FuncJob(func() {}), WithName("job-a")); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.UpdateJobByName("job-a", "H 9 * * *"); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"job-a", "job-a"}; !slices.Equal(names, want) {
-		t.Errorf("parsed with names %q, want %q", names, want)
+	for _, spec := range []string{"H 9 * * *", "0 9 * * *"} {
+		var names []string
+		c := New(WithParser(namesParser{hashParser(), &names}))
+		id, err := c.UpsertJob(spec, FuncJob(func() {}), WithName("job-a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := NewWorkflow("wf")
+		w.StepFunc("job-c", spec, func() {})
+		for _, err := range []error{
+			c.UpdateJobByName("job-a", spec),
+			c.UpdateJob(id, spec),
+			c.UpdateEntryJob(id, spec, FuncJob(func() {})),
+			c.UpdateEntryJobByName("job-a", spec, FuncJob(func() {})),
+			errOf(c.DrainAndUpsertJob(spec, FuncJob(func() {}), WithName("job-a"))),
+			errOf(c.AddOnceFunc(spec, func() {}, WithName("job-b"))),
+			c.AddWorkflow(w),
+		} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := []string{"job-a", "job-a", "job-a", "job-a", "job-a", "job-a", "job-b", "job-c", "job-c"}
+		if !slices.Equal(names, want) {
+			t.Errorf("%q: parsed with names %q, want %q", spec, names, want)
+		}
 	}
 }
+
+// errOf returns the error of a call that returns a value and an error.
+func errOf[T any](_ T, err error) error { return err }

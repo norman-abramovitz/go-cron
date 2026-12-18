@@ -4,6 +4,7 @@
 package human_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -128,6 +129,61 @@ func TestFixedNeedsKey(t *testing.T) {
 	}
 	if !sameSchedule(named, keyed) {
 		t.Errorf("ParseNamed(%q, \"job\") differs from Parse with the hash key \"job\"", text)
+	}
+}
+
+// TestCronNamedFixed verifies that a Cron gives a job's name to the parser as
+// the hash key of a text with a fixed value, whose words don't start with H, as
+// it does for H in a cron spec.
+func TestCronNamedFixed(t *testing.T) {
+	t.Parallel()
+	text := en("at a fixed minute during the 2 am hour every day")
+	c := cron.New(cron.WithParser(human.New(cron.FullParser())))
+	spec := cron.New(cron.WithParser(cron.FullParser()))
+	var scheds []cron.Schedule
+	for _, name := range []string{"job-a", "job-b"} {
+		id, err := c.AddFunc(text, func() {}, cron.WithName(name))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want, err := spec.AddFunc("H 2 * * *", func() {}, cron.WithName(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !sameSchedule(c.Entry(id).Schedule, spec.Entry(want).Schedule) {
+			t.Errorf("%s: the schedule differs from that of H 2 * * *", name)
+		}
+		scheds = append(scheds, c.Entry(id).Schedule)
+	}
+	if sameSchedule(scheds[0], scheds[1]) {
+		t.Error("job-a and job-b run at the same minute")
+	}
+	if err := c.ValidateSpec(text); err != nil {
+		t.Errorf("ValidateSpec: %v", err)
+	}
+	if _, err := c.AddFunc(text, func() {}); !errors.Is(err, cron.ErrHashKeyRequired) {
+		t.Errorf("unnamed job: %v, want %s", err, cron.ErrHashKeyRequired)
+	}
+}
+
+// TestCronNamedPlain verifies that a text with no fixed value reads the same in
+// a named job, which the Cron parses with ParseNamed, as with Parse.
+func TestCronNamedPlain(t *testing.T) {
+	t.Parallel()
+	h := human.New(cron.FullParser())
+	c := cron.New(cron.WithParser(h))
+	for _, text := range []string{en("weekdays at 6pm"), en("at 9:30 am on the 1st of the month"), "0 9 * * *"} {
+		id, err := c.AddFunc(text, func() {}, cron.WithName(text))
+		if err != nil {
+			t.Fatalf("%q: %v", text, err)
+		}
+		want, err := h.Parse(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !sameSchedule(c.Entry(id).Schedule, want) {
+			t.Errorf("%q: a named job reads otherwise than Parse", text)
+		}
 	}
 }
 

@@ -54,6 +54,11 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   ADR-029 records the decision (#299)
 - `NamedParser`, an optional interface with which a custom `ScheduleParser` gets
   a job's name as the hash key for `H` (#299)
+- A `Cron` gives the name of every named job to a `NamedParser`, also when the
+  spec has no word that starts with `H`: "@lang-en at a fixed minute during the
+  2 am hour every day" in a named job takes its minute from the name, and
+  `Cron.ValidateSpec` accepts it. The built-in `Parser` still uses the name only
+  for a spec with `H` (#299)
 - The package `human` reads back the time wording of `DescribeSpec`: minutes and
   seconds, "at minutes 0, 7, 14, … 56 past the hour"; hours by name, "every
   minute during the 9 am hour"; hour ranges, "every minute from 9 am thru 5:59

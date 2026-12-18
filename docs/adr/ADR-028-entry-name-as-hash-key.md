@@ -70,6 +70,13 @@ The rules above change as follows; the reasons for them still apply.
    word, in every method listed above. Every other parser, including a wrapper
    that embeds `Parser`, is still called through `Parse`: `Parser` has no
    `ParseNamed`, so embedding it does not provide one.
+   **Update 2026-12-17:** `Cron` calls `ParseNamed` for every named entry,
+   whether or not its spec has an `H` word. A text in English names a fixed
+   value in words, as in "at a fixed minute during the 2 am hour every day",
+   and only the parser can tell that it needs the key. The built-in `Parser`
+   keeps the check for an `H` word, and an unnamed entry still goes through
+   `Parse`. Pinned by `TestNamedParser` and `TestNamedParserUpdates`, and in
+   `human` by `TestCronNamedFixed` and `TestCronNamedPlain`.
 3. The retry of `Cron.ValidateSpec` calls `ParseNamed` with the stand-in key on
    a `NamedParser`, and it retries on the kind `ErrHashKeyRequired`, which a
    parser from another package can report.
@@ -101,7 +108,9 @@ The rules above change as follows; the reasons for them still apply.
   an empty `Entry` to read the name, as `UpsertJob` already did. A custom
   `JobOption` with a side effect runs twice. A panic on the empty `Entry` is
   ignored, because an option that reads `Entry.Schedule` works on the real entry.
-  A spec without H is not affected.
+  A spec without H is not affected. (Since the update of 2026-12-17 to rule 2
+  of the amendment, `AddJob` applies them twice for every spec on a
+  `NamedParser`.)
 
 ## Alternatives Considered
 

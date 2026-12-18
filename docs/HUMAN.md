@@ -482,11 +482,12 @@ A text with a fixed value needs a hash key. `ParseNamed` takes the key as an
 argument; `Parse` and `Spec` need a parser with a key, as from
 `cron.FullParser().WithHashKey("backup")`. Without a key, the first fixed value is
 `cron.ErrHashKeyRequired`. Without the `Hash` option it is
-`cron.ErrOptionRequired`, which names `Hash`. A `Cron` passes a job's name as
-the key only when a word of the text starts with `H`, as it does for a cron spec
-with `H`. The words of a fixed value don't, so under a `Cron` a text such as "at a
-fixed minute past the hour" needs a key on the parser inside, which all such jobs
-share.
+`cron.ErrOptionRequired`, which names `Hash`. A `Cron` passes the name of a job
+as the key, as it does for a cron spec with `H`, so named jobs with the same
+text run at different times: "at a fixed minute during the 2 am hour every day"
+in the job "backup" runs at the minute that `H 2 * * *` gives "backup".
+`Cron.ValidateSpec` accepts such a text. An unnamed job needs a key on the
+parser inside, which all such jobs share.
 
 A description ends with a clause that names the fixed values: "; the hash key
 fixes the minute and the hour", or "; the hash key fixes both minutes" for two in

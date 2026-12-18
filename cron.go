@@ -146,11 +146,13 @@ type ScheduleParser interface {
 // NamedParser is an optional interface for a ScheduleParser that can use the
 // name of a job as the hash key of an H expression, as Parser does.
 //
-// Cron calls ParseNamed for a named job whose spec has a word that starts with
-// H, which can be more than the H expressions, and from ValidateSpec with the
-// stand-in name "validate". So ParseNamed has to accept every spec that Parse
-// accepts, and not rely on the name belonging to a job. A wrapper of a
-// NamedParser that changes Parse has to change ParseNamed too, or Cron calls
+// Cron calls ParseNamed for every named job, whether or not its spec has a
+// word that starts with H, because only the parser knows which of its words
+// need a hash key: a text in English names a fixed value in words. Cron also
+// calls it from ValidateSpec with the stand-in name "validate". So ParseNamed
+// has to accept every spec that Parse accepts, give what Parse gives for a spec
+// that needs no key, and not rely on the name belonging to a job. A wrapper of
+// a NamedParser that changes Parse has to change ParseNamed too, or Cron calls
 // the inner one.
 type NamedParser interface {
 	ScheduleParser
@@ -839,9 +841,11 @@ func WithPriority(p int) JobOption {
 //	    return fmt.Errorf("invalid cron expression: %w", err)
 //	}
 //
-// A spec with H passes without a hash key if the parser is the built-in Parser
-// with the Hash option, or a NamedParser, because a named job provides the key;
-// it is checked with a stand-in key then. An unnamed job still needs the
+// A spec that fails only for want of a hash key passes if the parser is the
+// built-in Parser with the Hash option, or a NamedParser, because a named job
+// provides the key; it is checked with a stand-in key then. Such a spec has an
+// H expression or, for a NamedParser, anything else the parser needs a key
+// for, such as a fixed value in a text in English. An unnamed job still needs the
 // parser's key, and any other ScheduleParser needs its own key. With StrictDays, a spec whose
 // validity depends on the chosen value can pass or fail for another key.
 func (c *Cron) ValidateSpec(spec string) error {
@@ -860,13 +864,14 @@ func (c *Cron) ValidateSpec(spec string) error {
 	return err
 }
 
-// parseNamed parses spec for the entry called name. With the built-in Parser or
-// a NamedParser, the name is the hash key of a spec with an H expression; an
-// unnamed entry uses the parser's own key. Any other ScheduleParser gets Parse:
-// a type assertion on ParseWithHashKey would also match a wrapper that embeds
-// Parser and bypass the wrapper's own Parse.
+// parseNamed parses spec for the entry called name. With the built-in Parser,
+// the name is the hash key of a spec with an H expression. A NamedParser gets
+// the name for every spec, as the parser alone knows which of its words are
+// hash expressions. An unnamed entry uses the parser's own key. Any other
+// ScheduleParser gets Parse: a type assertion on ParseWithHashKey would also
+// match a wrapper that embeds Parser and bypass the wrapper's own Parse.
 func (c *Cron) parseNamed(spec, name string) (Schedule, error) {
-	if name == "" || !containsHashExpr(strings.Fields(spec)) {
+	if name == "" || !c.usesName(spec) {
 		return c.parser.Parse(spec)
 	}
 	switch p := c.parser.(type) {
@@ -880,10 +885,20 @@ func (c *Cron) parseNamed(spec, name string) (Schedule, error) {
 	return c.parser.Parse(spec)
 }
 
-// parseWithOptions parses spec for a job created with opts. A spec without an
-// H expression needs no name, so its options are not evaluated here.
+// usesName reports whether the parser can use the name of a job as the hash key
+// of spec: a NamedParser for every spec, and any other parser for a spec with an
+// H expression. Every method that parses a spec for a job decides by it.
+func (c *Cron) usesName(spec string) bool {
+	if _, ok := c.parser.(NamedParser); ok {
+		return true
+	}
+	return containsHashExpr(strings.Fields(spec))
+}
+
+// parseWithOptions parses spec for a job created with opts. When the parser
+// cannot use the name for spec, the options are not evaluated here.
 func (c *Cron) parseWithOptions(spec string, opts []JobOption) (Schedule, error) {
-	if !containsHashExpr(strings.Fields(spec)) {
+	if !c.usesName(spec) {
 		return c.parser.Parse(spec)
 	}
 	return c.parseNamed(spec, extractName(opts))

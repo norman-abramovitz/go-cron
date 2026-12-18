@@ -85,7 +85,8 @@ Pinned by: decision 1 by the compiler (`cron` doesn't import `human`); 2 by
 and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
 `TestEveryDaysPrev` and `TestEveryDaysInCron`; 5 by `TestEveryUneven` and
 `TestErrors` in `human`; 6 by `TestNamedParser`, `TestNamedParserEmbedsParser`,
-`TestNamedParserValidateSpec`, `TestNamedParserUpdates` and `TestParseNamed`;
+`TestNamedParserValidateSpec`, `TestNamedParserUpdates`, `TestParseNamed`,
+`TestCronNamedFixed` and `TestCronNamedPlain`;
 7 by `TestParseErrorTextFallback`; 8 by `TestZoneSpelling`, `TestZones` and
 `TestZoneErrors`; 9 by `TestJoinedDays`, `TestJoinedDaysLayouts`,
 `TestJoinedDaysBesideClauses`, `TestYearLayouts` and `TestYearErrors`; 10 by
@@ -109,10 +110,12 @@ and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
   needs two jobs.
 - "every 3 weeks" starts again with the program, as `@every` does.
 - The first package besides `cron`: `go test -fuzz` needs to name one of them.
-- A `Cron` passes a job's name as the hash key only when a word of the spec
-  starts with `H`. The words of a fixed value don't, so under a `Cron` a text
-  such as "at a fixed minute past the hour" needs a key on the parser inside,
-  which all such jobs share.
+- A `Cron` gives the spec of every named job to `ParseNamed`, as the words of a
+  fixed value don't start with `H` ([ADR-028](ADR-028-entry-name-as-hash-key.md),
+  amendment rule 2). So `AddJob` applies the job options twice for every spec
+  under a `NamedParser`, and `ParseNamed` has to give what `Parse` gives for a
+  text without a fixed value. An unnamed job with a fixed value needs a key on
+  the parser inside, which all such jobs share.
 
 ## Alternatives Considered
 
