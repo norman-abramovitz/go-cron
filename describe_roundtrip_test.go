@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -186,9 +187,14 @@ func mustParse(t *testing.T, p cron.Parser, spec string) cron.Schedule {
 
 // runsAs reports whether got, a reading, runs as want does. The next 20 runs
 // of a dense schedule are all in its first minutes, so the times are
-// compared as well.
+// compared as well. Two equal schedules run at the same times, so their runs
+// are not walked: walking them for every hash key took over a minute with the
+// race detector and coverage.
 func runsAs(t *testing.T, want, got cron.Schedule) bool {
 	t.Helper()
+	if reflect.DeepEqual(want, got) {
+		return true
+	}
 	wantBits, isSpec := timeBits(want)
 	gotBits, ok := timeBits(got)
 	return ok == isSpec && gotBits == wantBits && sameRuns(t, want, got)
