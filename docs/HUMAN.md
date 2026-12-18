@@ -483,9 +483,10 @@ argument; `Parse` and `Spec` need a parser with a key, as from
 `cron.FullParser().WithHashKey("backup")`. Without a key, the first fixed value is
 `cron.ErrHashKeyRequired`. Without the `Hash` option it is
 `cron.ErrOptionRequired`, which names `Hash`. A `Cron` passes the name of a job
-as the key, as it does for a cron spec with `H`, so named jobs with the same
-text run at different times: "at a fixed minute during the 2 am hour every day"
-in the job "backup" runs at the minute that `H 2 * * *` gives "backup".
+as the key, as it does for a cron spec with `H`. The name of each job picks
+its own value, so jobs with the same text spread out, but two names can still
+pick the same value: "at a fixed minute during the 2 am hour every day" in the
+job "backup" runs at the minute that `H 2 * * *` gives "backup".
 `Cron.ValidateSpec` accepts such a text. An unnamed job needs a key on the
 parser inside, which all such jobs share.
 

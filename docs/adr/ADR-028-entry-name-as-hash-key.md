@@ -34,7 +34,8 @@ A named entry uses its name as the hash key. The key is resolved in this order:
 `Cron` checks for the concrete type `Parser` (or `*Parser`). `ScheduleParser` stays
 unchanged, and every other parser, including a wrapper that embeds `Parser`, is
 called through `Parse`, also for named entries. A spec without an H expression
-always goes through `Parse`.
+always goes through `Parse`. (For a `NamedParser`, see the 2026-12-17 update to
+the Amendment.)
 
 Every method that takes a spec for a named entry applies this rule: `AddFunc`,
 `AddJob`, `AddOnceFunc`, `AddOnceJob`, `UpsertJob`, `DrainAndUpsertJob`,
