@@ -265,45 +265,126 @@ func sameRuns(t *testing.T, a, b cron.Schedule) bool {
 	return true
 }
 
-// errOtherRuns is readsBack's error for a description that reads as a
-// schedule with other runs.
-var errOtherRuns = errors.New("reads back with other runs")
+// severalSpecs names the goldens, by spec, whose description fits several
+// specs that some hash keys run differently, with the reason. Such a golden
+// reads as one of the others: it has to read and describe back, and has to
+// run differently from its reading under some key of hashKeys, so the list
+// cannot go stale.
+var severalSpecs = map[string]string{}
+
+// hashKeys are the keys that a golden with H and its reading are compared
+// under.
+var hashKeys = func() []string {
+	keys := make([]string, 64)
+	for i := range keys {
+		keys[i] = "k" + strconv.Itoa(i)
+	}
+	return keys
+}()
+
+// errOtherRuns and errOtherText are readsBack's errors for a description that
+// reads as a schedule with other runs, or as a spec with another description.
+var (
+	errOtherRuns = errors.New("reads back with other runs")
+	errOtherText = errors.New("reads back as a spec with another description")
+)
+
+// hasHash reports whether spec has an H item.
+func hasHash(spec string) bool {
+	fields := strings.Fields(spec)
+	if len(fields) > 0 && strings.Contains(fields[0], "TZ=") {
+		fields = fields[1:]
+	}
+	return strings.Contains(strings.Join(fields, " "), "H")
+}
 
 // readsBack returns nil if the golden's description reads as its spec does,
-// or else the error that reading it gave, or errOtherRuns.
+// or else the error that reading it gave, errOtherText or errOtherRuns. A
+// spec with H is compared with the spec its description reads as under every
+// key of hashKeys, and has to describe back.
 func readsBack(t *testing.T, g cron.DescribeGolden) error {
 	t.Helper()
 	p := g.Parser.WithHashKey("describe")
-	want, err := p.Parse(g.Spec)
-	if err != nil {
-		t.Fatalf("parse %q: %v", g.Spec, err)
+	text := "@lang-en " + g.Want
+	if !hasHash(g.Spec) {
+		got, err := human.New(p).Parse(text)
+		if err != nil {
+			return err
+		}
+		if !runsAs(t, mustParse(t, p, g.Spec), got) {
+			return errOtherRuns
+		}
+		return nil
 	}
-	got, err := human.New(p).Parse("@lang-en " + g.Want)
+	spec, err := human.New(p).Spec(text)
 	if err != nil {
 		return err
 	}
-	// The next 20 runs of a dense schedule are all in its first minutes.
-	wantBits, isSpec := timeBits(want)
-	gotBits, ok := timeBits(got)
-	if ok != isSpec || gotBits != wantBits || !sameRuns(t, want, got) {
-		return errOtherRuns
+	if !describesBack(t, g, spec) {
+		return errOtherText
+	}
+	for _, key := range hashKeys {
+		keyed := g.Parser.WithHashKey(key)
+		if !runsAs(t, mustParse(t, keyed, g.Spec), mustParse(t, keyed, spec)) {
+			return errOtherRuns
+		}
 	}
 	return nil
+}
+
+// mustParse returns the schedule of spec under p.
+func mustParse(t *testing.T, p cron.Parser, spec string) cron.Schedule {
+	t.Helper()
+	sched, err := p.Parse(spec)
+	if err != nil {
+		t.Fatalf("parse %q: %v", spec, err)
+	}
+	return sched
+}
+
+// runsAs reports whether got, a reading, runs as want does. The next 20 runs
+// of a dense schedule are all in its first minutes, so the times are
+// compared as well.
+func runsAs(t *testing.T, want, got cron.Schedule) bool {
+	t.Helper()
+	wantBits, isSpec := timeBits(want)
+	gotBits, ok := timeBits(got)
+	return ok == isSpec && gotBits == wantBits && sameRuns(t, want, got)
+}
+
+// describesBack reports whether spec, a reading of the golden g, has its
+// description under its parser, in the year the test has set for it.
+func describesBack(t *testing.T, g cron.DescribeGolden, spec string) bool {
+	t.Helper()
+	desc, err := g.Parser.DescribeSpec(spec)
+	return err == nil && desc == g.Want
 }
 
 func TestDescribeRoundTrip(t *testing.T) {
 	for _, g := range cron.DescribeGoldenCases() {
 		cron.SetDescribeYearForTest(t, g.Year)
-		err := readsBack(t, g)
-		reason, exempt := roundTripExempt[g.Want]
-		switch {
-		case errors.Is(err, errOtherRuns):
-			t.Errorf("%q (%s) reads back to other runs, a wrong reading", g.Want, g.Spec)
-		case exempt && err == nil:
-			t.Errorf("%q reads back; remove it from roundTripExempt (%s)", g.Want, reason)
-		case !exempt && err != nil:
-			t.Errorf("%q (%s) does not read back as its spec: %v", g.Want, g.Spec, err)
-		}
+		checkRoundTrip(t, g, readsBack(t, g))
+	}
+}
+
+// checkRoundTrip reports a golden that reads back other than roundTripExempt
+// and severalSpecs say, err being what readsBack returned for it.
+func checkRoundTrip(t *testing.T, g cron.DescribeGolden, err error) {
+	t.Helper()
+	reason, exempt := roundTripExempt[g.Want]
+	several, listed := severalSpecs[g.Spec]
+	switch {
+	case listed && err == nil:
+		t.Errorf("%q (%s) runs as its reading under every key; remove it from severalSpecs (%s)", g.Want, g.Spec, several)
+	case listed && !errors.Is(err, errOtherRuns):
+		t.Errorf("%q (%s) is in severalSpecs (%s) and has to read and describe back: %v", g.Want, g.Spec, several, err)
+	case listed:
+	case errors.Is(err, errOtherRuns), errors.Is(err, errOtherText):
+		t.Errorf("%q (%s) %v, a wrong reading", g.Want, g.Spec, err)
+	case exempt && err == nil:
+		t.Errorf("%q reads back; remove it from roundTripExempt (%s)", g.Want, reason)
+	case !exempt && err != nil:
+		t.Errorf("%q (%s) does not read back as its spec: %v", g.Want, g.Spec, err)
 	}
 }
 
