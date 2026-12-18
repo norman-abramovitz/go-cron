@@ -147,9 +147,15 @@ const wordEither = "either"
 func (r *reader) isFixed(n int) bool { return r.next(n) == "a" && r.next(n+1) == "fixed" }
 
 // addHash adds h to the phrase, and the words of h as an item of its field.
+// A date goes into its cron field behind the plain values there.
 func (r *reader) addHash(h hashItem) {
 	r.hashes = append(r.hashes, h)
-	r.items = append(r.items, item{h.field, h.cron(), h.words})
+	it := item{h.field, h.cron(), h.words}
+	if to := r.dateField(h.field); to != nil {
+		r.addTo(to, it)
+		return
+	}
+	r.items = append(r.items, it)
 }
 
 // fixedInto reads a fixed value of the field at place into ts, in place of
@@ -203,11 +209,18 @@ func (r *reader) fixedValue(field string, alts bool) (hashItem, error) {
 	return h, err
 }
 
-// fieldMost returns the most a value of field, a second, minute or hour, can
-// be.
+// fieldMost returns the most a value of field, a second, minute, hour, day of
+// the month, month or day of the week, can be.
 func fieldMost(field string) int {
-	if field == unitHour {
+	switch field {
+	case unitHour:
 		return lastHour
+	case fieldDom:
+		return lastDay
+	case fieldMonth:
+		return lastMonth
+	case fieldDow:
+		return lastWeekday
 	}
 	return mostValue
 }
@@ -216,7 +229,7 @@ func fieldMost(field string) int {
 // range of the whole field is plain H.
 func (h hashItem) withRange(lo, hi int) hashItem {
 	h.lo, h.hi, h.ranged = lo, hi, true
-	h.whole = lo == 0 && hi == fieldMost(h.field)
+	h.whole = lo == fieldLeast(h.field) && hi == fieldMost(h.field)
 	return h
 }
 
@@ -257,7 +270,7 @@ func (r *reader) hourSpan(h *hashItem) error {
 // names: "either minute 0", "either between minutes 0 and 10".
 func (r *reader) altsField(n int) string {
 	unit := r.next(n + 1)
-	if unit == "between" {
+	if unit == wordBetween {
 		unit = r.next(n + 2)
 	}
 	field, _ := unitName(unit)
@@ -321,8 +334,12 @@ func (r *reader) altPart(field string) (altPart, error) {
 
 // lateAlts reads a choice of a fixed value after the clause that has it:
 // "either minute 0 or between minutes 50 and 59". It goes to the one fixed
-// value of its unit that the text gives without a range.
+// value of its unit that the text gives without a range. A choice of days of
+// the month has no unit (lateDayAlts).
 func (r *reader) lateAlts() error {
+	if r.isDayAlts(0) {
+		return r.lateDayAlts()
+	}
 	field := r.altsField(0)
 	at := -1
 	for i, h := range r.hashes {
@@ -358,6 +375,7 @@ func (r *reader) setHash(i int, h hashItem) {
 			r.items[j].cron = h.cron()
 		}
 	}
+	r.rewriteDate(h.field)
 	if r.phrase.times == nil {
 		return
 	}

@@ -18,83 +18,10 @@ import (
 
 // roundTripExempt names the goldens whose description does not read back yet,
 // by description, with the reason. A golden on it that reads back fails the
-// test, so the list cannot go stale.
+// test, so the list cannot go stale. Its description may read as a spec with
+// another description, but not as one with the same description and other
+// runs.
 var roundTripExempt = map[string]string{
-	// H
-	"1 or 2 runs in every hour during the midnight hour, at a fixed minute and a fixed minute between minutes 0 and 29 on a fixed day of the month; the hash key fixes both minutes and the day":                                                 "H",
-	"at 12 am on a fixed day of the month or on any Monday; the hash key fixes the day":                                                                                                                                                          "H",
-	"at 12 am on a fixed day of the month when it falls on Monday; the hash key fixes the day":                                                                                                                                                   "H",
-	"at 12 am on the 1st of the month or on any Monday and a fixed day of the week; the hash key fixes the day":                                                                                                                                  "H",
-	"at 12 am on the 1st of the month or on any Sunday and a fixed day of the week; the hash key fixes the day":                                                                                                                                  "H",
-	"at 9 am on 2 days in every week between Friday and Monday, 2 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                             "H",
-	"at 9 am on 2 or 3 days in every week between Monday and Friday, 2 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                        "H",
-	"at 9 am on 3 or 4 days in every week, 2 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                                                  "H",
-	"at 9 am on Monday and a fixed day of the week; the hash key fixes the day":                                                                                                                                                                  "H",
-	"at 9 am on a fixed day of the month between the 1st and 15th when it falls on Monday thru Friday; the hash key fixes the day":                                                                                                               "H",
-	"at 9 am on a fixed day of the week between Friday and Monday; the hash key fixes the day":                                                                                                                                                   "H",
-	"at 9 am on a fixed day of the week between Friday and Sunday; the hash key fixes the day":                                                                                                                                                   "H",
-	"at 9 am on a fixed day of the week between Monday and Friday; the hash key fixes the day":                                                                                                                                                   "H",
-	"at 9 am on a fixed day of the week between Saturday and Monday; the hash key fixes the day":                                                                                                                                                 "H",
-	"at 9 am on a fixed day of the week between Saturday and Sunday; the hash key fixes the day":                                                                                                                                                 "H",
-	"at 9 am on a fixed day of the week; the hash key fixes the day":                                                                                                                                                                             "H",
-	"at a fixed minute at a fixed hour on a fixed day of the month when it falls on a fixed day of the week; the hash key fixes the minute, the hour, and both days":                                                                             "H",
-	"at a fixed minute during the 9 am hour on a fixed day of the month; the hash key fixes the minute and the day":                                                                                                                              "H",
-	"at a fixed minute during the midnight hour on a fixed day of the month when it falls on a fixed day of the week; the hash key fixes the minute and both days":                                                                               "H",
-	"at a fixed minute, either minute 0 or between minutes 50 and 59, past the hour on a fixed day of the month; the hash key fixes the minute and the day":                                                                                      "H",
-	"at midnight every day in 2 or 3 months in every year between December and October, 4 months apart, starting from a fixed month; the hash key fixes the month":                                                                               "H",
-	"at midnight on 1 or 2 days in every month between days 1st and 2nd or 31st, 2 days apart, starting from a fixed day; the hash key fixes the day":                                                                                            "H",
-	"at midnight on 1 or 2 days in months between days 1st and 5th or 25th and 31st, 7 days apart, starting from a fixed day; the hash key fixes the day":                                                                                        "H",
-	"at midnight on 1 or 2 days in months between days 29th and 31st, 2 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                       "H",
-	"at midnight on 1 or 2 days in months, 30 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                                                 "H",
-	"at midnight on 1 or 2 days of the month between days 28th and 30th, 2 days apart, starting from a fixed day in a fixed month in year 2027; the hash key fixes the day and the month":                                                        "H",
-	"at midnight on 1 or 2 days of the month between days 28th and 30th, 2 days apart, starting from a fixed day in a fixed month in year 2028; the hash key fixes the day and the month":                                                        "H",
-	"at midnight on 1 or 2 days of the month, 30 days apart, starting from a fixed day in 2 months in every year, 6 months apart, starting from a fixed month; the hash key fixes the day and the month":                                         "H",
-	"at midnight on 1 or 2 days of the month, 30 days apart, starting from a fixed day in February and December; the hash key fixes the day":                                                                                                     "H",
-	"at midnight on 10 or 11 days of the month, 3 days apart, starting from a fixed day in December and a fixed month in year 2032; the hash key fixes the day and the month":                                                                    "H",
-	"at midnight on 14 or 15 days of the month, 2 days apart, starting from a fixed day in February; the hash key fixes the day":                                                                                                                 "H",
-	"at midnight on 2 or 3 days of the month, 10 days apart, starting from a fixed day in February and April; the hash key fixes the day":                                                                                                        "H",
-	"at midnight on 2 or 3 days of the month, 10 days apart, starting from a fixed day in February; the hash key fixes the day":                                                                                                                  "H",
-	"at midnight on 2 or 3 days of the month, 15 days apart, starting from a fixed day in January; the hash key fixes the day":                                                                                                                   "H",
-	"at midnight on 2 to 4 days in every month, 10 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                                            "H",
-	"at midnight on 3 days in every month between days 1st and 15th, 5 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                        "H",
-	"at midnight on 3 days of the month, 10 days apart, starting from a fixed day in April; the hash key fixes the day":                                                                                                                          "H",
-	"at midnight on 3 days of the month, 10 days apart, starting from a fixed day in a fixed month between April and June; the hash key fixes the day and the month":                                                                             "H",
-	"at midnight on 3 days of the month, 10 days apart, starting from a fixed day in a fixed month between February and March in year 2028; the hash key fixes the day and the month":                                                            "H",
-	"at midnight on 3 or 4 days in every month between days 1st and 24th or 29th and 31st, 7 days apart, starting from a fixed day; the hash key fixes the day":                                                                                  "H",
-	"at midnight on 3 or 4 days of the month between days 1st and 24th or 29th and 31st, 7 days apart, starting from a fixed day in December; the hash key fixes the day":                                                                        "H",
-	"at midnight on 3 or 4 days of the month, 10 days apart, starting from a fixed day in a fixed month between April and June; the hash key fixes the day and the month":                                                                        "H",
-	"at midnight on 4 or 5 days in every month, 7 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                                             "H",
-	"at midnight on 4 or 5 days of the month, 7 days apart, starting from a fixed day in December; the hash key fixes the day":                                                                                                                   "H",
-	"at midnight on a fixed day of the month between the 1st and 15th; the hash key fixes the day":                                                                                                                                               "H",
-	"at midnight on a fixed day of the month between the 1st and 5th or the 25th and 31st; the hash key fixes the day":                                                                                                                           "H",
-	"at midnight on a fixed day of the month between the 28th and 30th in February; the hash key fixes the day":                                                                                                                                  "H",
-	"at midnight on a fixed day of the month between the 29th and 30th in a fixed month between February and March in year 2027; the hash key fixes the day and the month":                                                                       "H",
-	"at midnight on a fixed day of the month between the 29th and 31st in February; the hash key fixes the day":                                                                                                                                  "H",
-	"at midnight on a fixed day of the month between the 30th and 31st in February and April; the hash key fixes the day":                                                                                                                        "H",
-	"at midnight on a fixed day of the month between the 30th and 31st in a fixed month between February and March; the hash key fixes the day and the month":                                                                                    "H",
-	"at midnight on a fixed day of the month in April; the hash key fixes the day":                                                                                                                                                               "H",
-	"at midnight on a fixed day of the month in February and April, either the 1st or between the 10th and 31st; the hash key fixes the day":                                                                                                     "H",
-	"at midnight on a fixed day of the month in February in year 2027; the hash key fixes the day":                                                                                                                                               "H",
-	"at midnight on a fixed day of the month in February; the hash key fixes the day":                                                                                                                                                            "H",
-	"at midnight on a fixed day of the month in a fixed month; the hash key fixes the day and the month":                                                                                                                                         "H",
-	"at midnight on a fixed day of the month when it falls on a fixed day of the week; the hash key fixes both days":                                                                                                                             "H",
-	"at midnight on a fixed day of the month, either between the 1st and 5th or on the 31st; the hash key fixes the day":                                                                                                                         "H",
-	"at midnight on a fixed day of the month, either the 1st or between the 10th and 31st; the hash key fixes the day":                                                                                                                           "H",
-	"at midnight on a fixed day of the month; the hash key fixes the day":                                                                                                                                                                        "H",
-	"at midnight on the 1st and a fixed day of the month; the hash key fixes the day":                                                                                                                                                            "H",
-	"at midnight on the 1st of the month in 2 months in every year between November and February, 2 months apart, starting from a fixed month; the hash key fixes the month":                                                                     "H",
-	"at midnight on the 1st of the month in 2 or 3 months in every year, 5 months apart, starting from a fixed month; the hash key fixes the month":                                                                                              "H",
-	"at midnight on the 1st of the month in 3 months in every year between January and June, 2 months apart, starting from a fixed month; the hash key fixes the month":                                                                          "H",
-	"at midnight on the 1st of the month in 4 months in every year, 3 months apart, starting from a fixed month; the hash key fixes the month":                                                                                                   "H",
-	"at midnight on the 1st of the month in January and a fixed month; the hash key fixes the month":                                                                                                                                             "H",
-	"at midnight on the 1st of the month in a fixed month between December and February; the hash key fixes the month":                                                                                                                           "H",
-	"at midnight on the 1st of the month in a fixed month between January and June; the hash key fixes the month":                                                                                                                                "H",
-	"at midnight on the 1st of the month in a fixed month between November and February; the hash key fixes the month":                                                                                                                           "H",
-	"at midnight on the 1st of the month in a fixed month; the hash key fixes the month":                                                                                                                                                         "H",
-	"at midnight on the 1st of the month or on a fixed day of the week between Monday and Friday; the hash key fixes the day":                                                                                                                    "H",
-	"at midnight on the 1st of the month or on a fixed day of the week; the hash key fixes the day":                                                                                                                                              "H",
-	"at midnight on the 1st of the month when it falls on a fixed day of the week; the hash key fixes the day":                                                                                                                                   "H",
-	"at minutes 0, 7, 14, … 56 past the hour on a fixed day of the month in years 2026, 2031, 2036, … 2056 (every 7 minutes, starting over each hour; every 5 years), either between the 1st and 5th or on the 31st; the hash key fixes the day": "H",
 	// every note
 	"every 1m from when scheduling started (written as 30s, rounded up to the 1m minimum)":     "every note",
 	"every 1s from when scheduling started (written as -1h, rounded up to whole seconds)":      "every note",
@@ -142,6 +69,8 @@ var roundTripExempt = map[string]string{
 	"second H, minute H/15, hour *, day of month *, month *, day of week *":                                                                                            "literal",
 	"second H,5, minute 0, hour *, day of month *, month *, day of week *":                                                                                             "literal",
 	"second H/15, minute *, hour */2, day of month *, month *, day of week *":                                                                                          "literal",
+	// month step
+	"at midnight on 3 days of the month, 10 days apart, starting from a fixed day in a fixed month between April and June; the hash key fixes the day and the month": "the step of a month decides the count",
 	// zone
 }
 
@@ -173,8 +102,16 @@ func sameRuns(t *testing.T, a, b cron.Schedule) bool {
 // run differently from its reading under some key of hashKeys, so the list
 // cannot go stale.
 var severalSpecs = map[string]string{
-	"H/100 * * * *":    "a step past the end of the hour is one fixed minute, read as H",
-	"H(1-0)/2 * * * *": "a step over the whole hour from minute 1 is read as H/2, which starts from minute 0",
+	"H/100 * * * *":      "a step past the end of the hour is one fixed minute, read as H",
+	"H(1-0)/2 * * * *":   "a step over the whole hour from minute 1 is read as H/2, which starts from minute 0",
+	"0 0 H/30 2 *":       "a step of 30 days leaves one day in February, which is described as a fixed day and read as H",
+	"0 0 H/28 2 * 2027":  "a step of 28 days leaves one day in February 2027, which is described as a fixed day and read as H",
+	"0 0 H/30 4 *":       "a step of 30 days leaves one day in April, which is described as a fixed day and read as H",
+	"0 0 H(28-30)/2 2 *": "a step of 2 days over the 28th thru 30th leaves one day in February, which is described as a fixed day of the range and read without the step",
+	"0 9 * * H(5-7)":     "a range of the week that ends on 7 is read as ending on 0, as \"Friday thru Sunday\" is 5-0",
+	"0 9 * * H(0-6)":     "a range of the whole week is read as H",
+	"0 9 * * H/7":        "a step of the whole week is one fixed day, read as H",
+	"0 9 * * H(1-0)":     "a range of the whole week from Monday is read as H",
 }
 
 // hashKeys are the keys that a golden with H and its reading are compared
@@ -283,7 +220,7 @@ func checkRoundTrip(t *testing.T, g cron.DescribeGolden, err error) {
 		t.Errorf("%q (%s) runs as its reading under every key; remove it from severalSpecs (%s)", g.Want, g.Spec, several)
 	case listed && !errors.Is(err, errOtherRuns):
 		t.Errorf("%q (%s) is in severalSpecs (%s) and has to read and describe back: %v", g.Want, g.Spec, several, err)
-	case listed:
+	case listed, exempt && errors.Is(err, errOtherText):
 	case errors.Is(err, errOtherRuns), errors.Is(err, errOtherText):
 		t.Errorf("%q (%s) %v, a wrong reading", g.Want, g.Spec, err)
 	case exempt && err == nil:

@@ -88,6 +88,7 @@ const (
 	wordBefore   = "before"
 	wordLast     = "last"
 	wordWeekday  = "weekday"
+	wordBetween  = "between"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
@@ -383,6 +384,9 @@ func (r *reader) clause() (clauseKind, error) {
 // inClause reads a clause that starts with "in": months, years or a time zone.
 func (r *reader) inClause() (clauseKind, error) {
 	r.pos++
+	if ok, err := r.fixedMonth(); ok || err != nil {
+		return clauseMonth, err
+	}
 	if _, ok := monthNumber(r.next(0)); ok || r.next(0) == "" {
 		return clauseMonth, r.months()
 	}
@@ -676,7 +680,7 @@ var knownWords = []string{
 // none.
 var descriptionWords = []string{
 	"any", wordBefore, "falls", "have", wordIt, "more", "one", "only", wordOr, "run", "runs", "that", "them",
-	"between", wordEither, "fixed", "hash", "key", "fixes", "both", "apart",
+	wordBetween, wordEither, "fixed", "hash", "key", "fixes", "both", "apart",
 }
 
 // suggestions are the words that a misspelled word is compared with.

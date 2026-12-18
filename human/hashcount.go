@@ -35,14 +35,14 @@ func (r *reader) isCount(n int, nouns ...string) bool {
 	return slices.Contains(nouns, r.next(n+1))
 }
 
-// count reads a count, which isCount found, and its noun: "4 runs", "1 or 2
-// runs", "4 or 5 hours". The fewer come first.
+// count reads a count, which isCount or dateCount found, and its noun: "4
+// runs", "1 or 2 runs", "4 or 5 hours", "2 to 4 days". The fewer come first.
 func (r *reader) count() (runCount, error) {
 	start := r.pos
 	c := runCount{lo: number(r.next(0))}
 	c.hi = c.lo
 	r.pos++
-	or := r.take(wordOr)
+	or := r.takeAny(wordOr, wordTo) != ""
 	if or {
 		c.hi = number(r.next(0))
 		r.pos++

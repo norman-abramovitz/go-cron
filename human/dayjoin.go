@@ -83,11 +83,11 @@ func starStep(list []int, lo, hi, most int) (string, bool) {
 }
 
 // withStep returns the cron field with step in place of its days by number or
-// name, in front of the other items, such as "L" or "5#3".
+// name, in front of the other items, such as "L", "5#3" or a fixed day, "H".
 func (ph *phrase) withStep(field, step string) string {
 	items := []string{step}
 	for _, it := range ph.items {
-		if it.field == field && strings.ContainsAny(it.cron, "LW#") {
+		if it.field == field && strings.ContainsAny(it.cron, "LW#H") {
 			items = append(items, it.cron)
 		}
 	}

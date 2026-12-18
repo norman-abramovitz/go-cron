@@ -13,12 +13,18 @@ import (
 	cron "github.com/netresearch/go-cron"
 )
 
-// months reads the months after "in".
+// months reads the months after "in", and a fixed month behind one of them:
+// "January and a fixed month".
 func (r *reader) months() error {
-	return r.list(func() (bool, error) {
+	from := len(r.month)
+	err := r.list(func() (bool, error) {
 		_, ok, err := r.name(fieldMonth, &r.month, monthNumber)
 		return ok, err
 	})
+	if err == nil {
+		r.besideMonth(r.month[from:])
+	}
+	return err
 }
 
 // leastYear is the least number that a parser with an optional year field takes
@@ -107,6 +113,9 @@ func (r *reader) addTo(to *string, it item) {
 // days reads a choice of days.
 func (r *reader) days() error {
 	lead := r.takeAny(wordEvery, "on")
+	if ok, err := r.hashDays(lead); ok || err != nil {
+		return err
+	}
 	start := r.pos
 	switch {
 	case lead == wordEvery && r.take("day"), lead == "" && r.take("daily"):
@@ -133,8 +142,10 @@ func (r *reader) monthDays() error {
 	if err := l.read(); err != nil {
 		return err
 	}
-	if err := r.ofMonth(); err != nil {
-		return err
+	if !r.besideMonthDay(l) {
+		if err := r.ofMonth(); err != nil {
+			return err
+		}
 	}
 	return r.joinedDays()
 }
@@ -180,14 +191,21 @@ func (r *reader) joinedDays() error {
 }
 
 // weekDays reads a list of days of the week, such as "Monday thru Friday" or
-// "Monday and the third Friday of the month". lead is the word in front of the
-// list, such as "every", or "".
+// "Monday and the third Friday of the month", or a fixed day of the week, with
+// one plain day in front or none. lead is the word in front of the list, such
+// as "every", or "".
 func (r *reader) weekDays(lead string) error {
+	if r.isFixedDay(0, unitWeek) {
+		return r.fixedWeekDay(true)
+	}
 	from := len(r.dow) // what the list adds to the field starts here
 	if err := r.list(func() (bool, error) { return r.weekDay(lead, from) }); err != nil {
 		return err
 	}
 	r.weekdays = unique(r.weekdays)
+	if ok, err := r.besideWeekDay(r.dow[from:]); ok || err != nil {
+		return err
+	}
 	if last := r.items[len(r.items)-1]; !isCounted(last.cron) {
 		return nil
 	}
