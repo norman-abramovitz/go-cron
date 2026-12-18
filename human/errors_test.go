@@ -94,6 +94,34 @@ func TestErrors(t *testing.T) {
 		{"on the 1st and the last weekday", cron.ErrOptionRequired, `day of the month: "last weekday" needs the parse option DomW`},
 		{"on the third Friday", cron.ErrOptionRequired, `day of the week: "third Friday" needs the parse option DowNth`},
 		{"on the 1st or on any Monday", cron.ErrOptionRequired, `"or on any Monday" needs the parse option DowOrDom`},
+		// a choice with "either" names the field it is of
+		{
+			"at a fixed minute past the hour, either minute 5 or between minutes 50 and 59", human.ErrNoCronForm,
+			`"either minute 5 or between minutes 50 and 59" has no cron spec: ` +
+				`the first part has to start at minute 0 and the second end at minute 59, after the first`,
+		},
+		{
+			"at midnight in a fixed month, either month 1 or between months 11 and 12", human.ErrNoCronForm,
+			`"either month 1 or between months 11 and 12" has no cron spec: a fixed month takes its range as "between November and February"`,
+		},
+		{
+			"at midnight on the 1st of the month in a fixed month, either January or between November and December", human.ErrMisplacedWord,
+			`"either" does not fit here; a fixed month takes its range as "between November and February"`,
+		},
+		{
+			"at 9 am on a fixed day of the week, either Sunday or between Friday and Saturday", human.ErrMisplacedWord,
+			`"either" does not fit here; a fixed day of the week takes its range as "between Friday and Monday"`,
+		},
+		{
+			"at midnight on a fixed day of the month, either", human.ErrMisplacedWord,
+			`"either" does not fit here; a choice with "either" is of seconds, minutes or hours, ` +
+				`as in "either minute 0 or between minutes 50 and 59", or of days of the month, ` +
+				`as in "either the 1st or between the 10th and 31st"`,
+		},
+		{
+			"at 9 am, either minute 0 or between minutes 50 and 59", human.ErrMisplacedWord,
+			`"either" needs one fixed minute without a range in front of it, as in "at a fixed minute past the hour, either …"`,
+		},
 		// a count names the fewer first, in the noun it counts
 		{"4 or 2 runs in every hour, 15 minutes apart, starting from a fixed minute", human.ErrNoteMismatch, `"4 or 2 runs" has to name the fewer runs first`},
 		{"at midnight on 4 to 2 days in every month, 10 days apart, starting from a fixed day", human.ErrNoteMismatch, `"4 to 2 days" has to name the fewer days first`},

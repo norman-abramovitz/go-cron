@@ -4,7 +4,6 @@
 package human
 
 import (
-	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -301,9 +300,12 @@ func (r *reader) alts(h *hashItem) error {
 	most := fieldMost(h.field)
 	if first.lo != 0 || last.hi != most || first.hi >= last.lo {
 		s := r.since(start)
+		if h.field == fieldMonth {
+			return oneError(r.text, s, ErrNoCronForm, "%q has no cron spec: %s", r.at(s), monthRange)
+		}
 		return oneError(r.text, s, ErrNoCronForm,
-			"%q has no cron spec: the first part has to start at %s 0 and the second end at %[2]s %d, after the first",
-			r.at(s), h.field, most)
+			"%q has no cron spec: the first part has to start at %[2]s %[3]d and the second end at %[2]s %[4]d, after the first",
+			r.at(s), h.field, fieldLeast(h.field), most)
 	}
 	*h = h.withRange(last.lo, first.hi)
 	return nil
@@ -353,10 +355,7 @@ func (r *reader) lateAlts() error {
 		at = i
 	}
 	if at < 0 {
-		w := r.words[r.pos].at
-		return oneError(r.text, w, ErrMisplacedWord,
-			"%q needs one fixed %s without a range in front of it, as in \"at a fixed minute past the hour, either …\"",
-			r.at(w), cmp.Or(field, "value"))
+		return r.noAlts(field)
 	}
 	h := r.hashes[at]
 	if err := r.alts(&h); err != nil {
@@ -364,6 +363,37 @@ func (r *reader) lateAlts() error {
 	}
 	r.setHash(at, h)
 	return nil
+}
+
+// How the range of a fixed month or day of the week is written, which a
+// choice with "either" does not give.
+const (
+	monthRange = `a fixed month takes its range as "between November and February"`
+	weekRange  = `a fixed day of the week takes its range as "between Friday and Monday"`
+)
+
+// noAlts returns the error for a late choice with "either" of field, as
+// altsField gives it, that has no fixed value to go to. A choice of seconds,
+// minutes or hours needs one of its unit without a range; a choice of months
+// or days of the week is never written with "either".
+func (r *reader) noAlts(field string) error {
+	w := r.words[r.pos].at
+	if slices.Contains(timeFields[:], field) {
+		return oneError(r.text, w, ErrMisplacedWord,
+			"%q needs one fixed %s without a range in front of it, as in \"at a fixed minute past the hour, either …\"",
+			r.at(w), field)
+	}
+	_, month := monthNumber(field)
+	_, day := dayNumber(field)
+	switch {
+	case month || field == fieldMonth:
+		return oneError(r.text, w, ErrMisplacedWord, "%q does not fit here; %s", r.at(w), monthRange)
+	case day:
+		return oneError(r.text, w, ErrMisplacedWord, "%q does not fit here; %s", r.at(w), weekRange)
+	}
+	return oneError(r.text, w, ErrMisplacedWord, "%q does not fit here; a choice with \"either\" is of seconds, minutes or hours, "+
+		"as in \"either minute 0 or between minutes 50 and 59\", or of days of the month, "+
+		"as in \"either the 1st or between the 10th and 31st\"", r.at(w))
 }
 
 // setHash replaces the H item at place i with h, in the phrase, in its time,
