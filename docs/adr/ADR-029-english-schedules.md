@@ -109,9 +109,10 @@ and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
   needs two jobs.
 - "every 3 weeks" starts again with the program, as `@every` does.
 - The first package besides `cron`: `go test -fuzz` needs to name one of them.
-- A `Cron` passes a job's name as the hash key only for a spec with a word that
-  starts with `H`. A text in English with a fixed value has none, so under a
-  `Cron` the parser inside needs a key of its own, which all such jobs share.
+- A `Cron` passes a job's name as the hash key only when a word of the spec
+  starts with `H`. The words of a fixed value don't, so under a `Cron` a text
+  such as "at a fixed minute past the hour" needs a key on the parser inside,
+  which all such jobs share.
 
 ## Alternatives Considered
 

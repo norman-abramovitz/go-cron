@@ -459,11 +459,15 @@ number of runs and how far apart they are. These descriptions read back too:
 
 The reader writes `H` with the range the words give, and never a value that the
 key picks. A range of the whole field is `H`: "a fixed minute between minutes 0
-and 59" is `H * * * *`. A range past the end of the field is given in two parts
-with "either", low to high: "either minute 0 or between minutes 50 and 59" is
-`H(50-0)`, and "either the 1st or between the 10th and 31st" is `H(10-1)` in the
-days of the month. The choice can also come after the clauses that follow its
-value, as in "at a fixed minute during the 9 am hour every day, either minute 0
+and 59" is `H * * * *`. A range of seconds or minutes past the end of the field
+is given in two parts with "either", low to high: "either minute 0 or between
+minutes 50 and 59" is `H(50-0)`. So is a range of days of the month past the 31st
+when one of its parts is a single day: "either the 1st or between the 10th and
+31st" is `H(10-1)`. Other ranges past the end name their ends: "between the 1st
+and 5th or the 28th and 31st" is `H(28-5)` in the days of the month, "between
+Friday and Monday" is `H(5-1)` in the days of the week, and "between November and
+February" is `H(11-2)` in the months. A choice with "either" can also come after
+the clauses that follow its value, as in "at a fixed minute during the 9 am hour every day, either minute 0
 or between minutes 50 and 59". It then goes to the one fixed value of its unit
 that has no range. Without such a value, it is `human.ErrMisplacedWord`, as in
 "at 9 am, either minute 0 or between minutes 50 and 59".
@@ -472,9 +476,11 @@ A text with a fixed value needs a hash key. `ParseNamed` takes the key as an
 argument; `Parse` and `Spec` need a parser with a key, as from
 `cron.FullParser().WithHashKey("backup")`. Without a key, the first fixed value is
 `cron.ErrHashKeyRequired`. Without the `Hash` option it is
-`cron.ErrOptionRequired`, which names `Hash`. A `Cron` passes a job's name only
-for a spec that has a word starting with `H`, which a text in English does not, so
-under a `Cron` the parser inside needs a key of its own.
+`cron.ErrOptionRequired`, which names `Hash`. A `Cron` passes a job's name as
+the key only when a word of the text starts with `H`, as it does for a cron spec
+with `H`. The words of a fixed value don't, so under a `Cron` a text such as "at a
+fixed minute past the hour" needs a key on the parser inside, which all such jobs
+share.
 
 A description ends with a clause that names the fixed values: "; the hash key
 fixes the minute and the hour", or "; the hash key fixes both minutes" for two in
