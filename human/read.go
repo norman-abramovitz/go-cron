@@ -62,6 +62,8 @@ const (
 	clauseOrigin clauseKind = "start"
 	clauseZone   clauseKind = "time zone"
 
+	clauseTriggered clauseKind = "trigger"
+
 	clauseAlts    clauseKind = "choice of a fixed value" // "either minute 0 or …" behind its clause
 	clauseHashKey clauseKind = "hash key"
 )
@@ -164,14 +166,10 @@ func readText(text string, checking bool) (*phrase, error) {
 			return nil, err
 		}
 	}
-	if err := r.earlyOrigin(); err != nil {
-		return nil, err
-	}
-	if err := r.checkInterval(); err != nil {
-		return nil, err
-	}
-	if err := r.checkRuns(); err != nil {
-		return nil, err
+	for _, check := range []func() error{r.earlyOrigin, r.checkTriggered, r.checkInterval, r.checkRuns} {
+		if err := check(); err != nil {
+			return nil, err
+		}
 	}
 	return &r.phrase, nil
 }
@@ -363,6 +361,8 @@ func (r *reader) clause() (clauseKind, error) {
 		return clauseZone, r.zoneClause()
 	case wordStarting, wordFrom:
 		return r.fromClause()
+	case "only":
+		return clauseTriggered, r.triggered()
 	case "(":
 		if r.isLateNote() {
 			return clauseNote, r.note()
@@ -686,7 +686,7 @@ var knownWords = []string{
 var descriptionWords = []string{
 	"any", wordBefore, "falls", "have", wordIt, "more", "one", "only", wordOr, "run", "runs", "that", "them",
 	wordBetween, wordEither, "fixed", "hash", "key", "fixes", "both", "apart",
-	"written", "as", "rounded", "up", "cut", "whole", "minimum",
+	"written", "as", "rounded", "up", "cut", "whole", "minimum", "triggered",
 }
 
 // suggestions are the words that a misspelled word is compared with.

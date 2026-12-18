@@ -23,8 +23,6 @@ import (
 // another description, but not as one with the same description and other
 // runs.
 var roundTripExempt = map[string]string{
-	// triggered
-	"only when triggered": "triggered",
 	// never runs
 	"never runs": "never runs",
 	// literal

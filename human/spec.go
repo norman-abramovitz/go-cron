@@ -43,6 +43,9 @@ func starOr(text, other string) string {
 
 // zonelessSpec is specFor without the time zone.
 func (p Parser) zonelessSpec(ph *phrase) (string, error) {
+	if _, ok := ph.clauses[clauseTriggered]; ok {
+		return triggeredSpec, nil
+	}
 	if err := ph.checkRepeat(); err != nil {
 		return "", err
 	}
