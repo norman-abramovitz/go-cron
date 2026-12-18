@@ -49,8 +49,9 @@ The tables below leave the mark out.
 `human.New` takes the parser for the cron specs, both the ones you write and the
 ones that English stands for. Its parse options apply to both. `cron.FullParser()`
 accepts everything on this page except "or on any", which needs `DowOrDom`, as the
-table below says; `cron.StandardParser()` has no seconds, and none of "last day",
-"last weekday", "nearest" and "third Friday".
+table below says, and a fixed value, which needs a hash key (see [Values the hash
+key fixes](#values-the-hash-key-fixes)); `cron.StandardParser()` has no seconds,
+no `H`, and none of "last day", "last weekday", "nearest" and "third Friday".
 
 These options of the parser inside change what a text can say about days and
 years:
@@ -421,9 +422,6 @@ the month; it runs only in months of 30 days or more".
 
 Some descriptions do not read back yet:
 
-- the ones that name a fixed value for the hash key `H`: "at a fixed minute past
-  the hour; the hash key fixes the minute", "at 9 am on 3 or 4 days in every week,
-  2 days apart, starting from a fixed day; the hash key fixes the day";
 - the notes on an `@every` interval, such as "(written as 30s, rounded up to the
   1m minimum)", and an interval with a part of a second, "every 500ms from when
   scheduling started";
@@ -436,6 +434,71 @@ A marked text has the length limit of a spec, `cron.MaxSpecLength`, and a longer
 one is `cron.ErrSpecTooLong`. A description is longer than its spec, so one over
 1015 bytes does not read back. In practice that takes a long list of years in a
 spec near the limit, such as 180 years that are not evenly apart.
+
+### Values the hash key fixes
+
+A description of a spec with `H` calls the value that the hash key picks a fixed
+value: "a fixed minute", "a fixed day of the month". A hashed step gives its
+number of runs and how far apart they are. These descriptions read back too:
+
+| Text | Cron spec |
+|---|---|
+| `at a fixed minute past the hour` | `H * * * *` |
+| `at a fixed minute between minutes 0 and 29 past the hour` | `H(0-29) * * * *` |
+| `at a fixed minute past the hour, either minute 0 or between minutes 50 and 59` | `H(50-0) * * * *` |
+| `at the top of a fixed hour between the hours of 9 am and 5 pm every day` | `0 H(9-17) * * *` |
+| `at a fixed second within a fixed minute in every hour` | `H H * * * *` |
+| `4 runs in every hour, 15 minutes apart, starting from a fixed minute` | `H/15 * * * *` |
+| `3 runs in every hour between minutes 0 and 29, 10 minutes apart, starting from a fixed minute` | `H(0-29)/10 * * * *` |
+| `1 or 2 runs in every hour, at the top of the hour and a fixed minute past it` | `0,H * * * *` |
+| `every minute during 4 hours in every day, 6 hours apart, starting from a fixed hour` | `* H/6 * * *` |
+| `at midnight on a fixed day of the month between the 1st and 15th` | `0 0 H(1-15) * *` |
+| `at 9 am on a fixed day of the week between Friday and Monday` | `0 9 * * H(5-1)` |
+| `at 9 am on 3 or 4 days in every week, 2 days apart, starting from a fixed day` | `0 9 * * H/2` |
+| `at midnight on the 1st of the month in a fixed month` | `0 0 1 H *` |
+
+The reader writes `H` with the range the words give, and never a value that the
+key picks. A range of the whole field is `H`: "a fixed minute between minutes 0
+and 59" is `H * * * *`. A range past the end of the field is given in two parts
+with "either", low to high: "either minute 0 or between minutes 50 and 59" is
+`H(50-0)`, and "either the 1st or between the 10th and 31st" is `H(10-1)` in the
+days of the month. The choice can also come after the clauses that follow its
+value, as in "at a fixed minute during the 9 am hour every day, either minute 0
+or between minutes 50 and 59". It then goes to the one fixed value of its unit
+that has no range. Without such a value, it is `human.ErrMisplacedWord`, as in
+"at 9 am, either minute 0 or between minutes 50 and 59".
+
+A text with a fixed value needs a hash key. `ParseNamed` takes the key as an
+argument; `Parse` and `Spec` need a parser with a key, as from
+`cron.FullParser().WithHashKey("backup")`. Without a key, the first fixed value is
+`cron.ErrHashKeyRequired`. Without the `Hash` option it is
+`cron.ErrOptionRequired`, which names `Hash`. A `Cron` passes a job's name only
+for a spec that has a word starting with `H`, which a text in English does not, so
+under a `Cron` the parser inside needs a key of its own.
+
+A description ends with a clause that names the fixed values: "; the hash key
+fixes the minute and the hour", or "; the hash key fixes both minutes" for two in
+one field. The clause can be left out. When it is there, it has to name each
+fixed value once, in any order, or it is `human.ErrNoteMismatch`: "at a fixed
+minute past the hour; the hash key fixes the hour".
+
+The number of runs of seconds, minutes and hours is checked against the values
+that the `H` items can take under any key. "5 runs in every hour, 15 minutes
+apart, starting from a fixed minute" is `human.ErrNoteMismatch`, as `H/15` runs 4
+times. So is "2 runs in every hour, at a fixed minute and a fixed minute between
+minutes 0 and 29", as the two can be the same minute: the description says "1 or
+2 runs". A number of days or months is read and not checked: "at midnight on 5
+days in every month, 10 days apart, starting from a fixed day" is `0 0 H/10 * *`.
+
+A few descriptions fit more than one spec, and read as the plainer one, which runs
+at other times under some keys. "30 runs in every hour, 2 minutes apart, starting
+from a fixed minute" describes `H/2` and `H(1-0)/2`, and reads as `H/2`; "at 9 am
+on a fixed day of the week" describes `0 9 * * H` and `0 9 * * H(0-6)`, and reads
+as `0 9 * * H`. As the number of days is not checked, a step of months that leaves
+one month reads without its step: "at midnight on 3 days of the month, 10 days
+apart, starting from a fixed day in a fixed month between April and June"
+describes `0 0 H/10 H(4-6)/10 *`, and reads as `0 0 H/10 H(4-6) *`, which is "3 or
+4 days" and runs in another month under some keys.
 
 ## Errors
 
@@ -454,7 +517,7 @@ mistake:
 | `human.ErrTimeInvalid` | A time such as "25:00", or "9", which could be one of two |
 | `human.ErrUneven` | An interval that doesn't come out even |
 | `human.ErrNoCronForm` | A schedule that no cron spec stands for, such as "when it falls on" under `DowOrDom` with no star step |
-| `human.ErrNoteMismatch` | A note in parentheses that the list it is about doesn't follow, such as "(every 7 minutes)" after "at minutes 0, 15, 30, and 45"; or a clause on short months that is about a day the schedule doesn't have or that every month has, or gives the wrong number of days in a month |
+| `human.ErrNoteMismatch` | A note in parentheses that the list it is about doesn't follow, such as "(every 7 minutes)" after "at minutes 0, 15, 30, and 45"; a clause on short months that is about a day the schedule doesn't have or that every month has, or gives the wrong number of days in a month; a number of runs of seconds, minutes or hours that the `H` items can't give; or a hash key clause that doesn't name each fixed value once |
 | `human.ErrLanguageUnsupported` | A language mark other than `@lang-en`, such as `@lang-fr` |
 | `human.ErrNoStandardFields` | The parser inside lacks a field: English needs minute, hour, day of the month, month and day of the week |
 
@@ -468,28 +531,29 @@ A text without the mark gets the cron parser's error.
 ```ebnf
 // "x" literal, [x] optional, a | b choice, x+ one or more.
 
-start:  "@lang-en" [prefix] clause+    // each kind of clause at most once, but the short clause
+start:  "@lang-en" [prefix] clause+ [hashkey]   // each kind of clause at most once, but the short clause
 prefix: ("TZ=" | "CRON_TZ=") NAME
-clause: [","] (time | days | month | year | repeat | origin | zone | note | short)   // note: after a time other than "at" list{clock}, days or years; short: after days
+clause: [","] (time | days | month | year | repeat | origin | zone | note | short | alts | domalts)   // note: after a time other than "at" list{clock}, days or years; short: after days; alts, domalts: after the fixed value they are about
 
 time:    "at" list{clock}
        | ["at" clock "and"] parts      // the clock: a run beside "every hour from …"
-       | step | span
+       | step | span | hashed | counted
 clock:   "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm") | H ":" MM [":" SS]
 ampm:    "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm")
 days:    "daily" | "every" "day"
        | ["on" | "every"] ("weekday" | "weekdays" | "weekend" | "weekends")
        | ["on" | "every"] list{wday} [ofmonth]   // of the month: after a counted day only
        | ["on"] list{mday} [ofmonth] [join]
+       | "on" hday [join]                       // join: after a fixed day of the month
 wday:    DAY [thru DAY] | ["the"] NTH DAY      // after "every" in a list, a counted day has "the"
 mday:    ["the"] (ORD [thru ORD] | "first" "day" | "last" "day" | "last" "weekday"
                   | "weekday" "nearest" "the" ORD)
        | INT ("day" | "days") "before" "the" "last" "day"    // INT: 1 to 30
        | ORD ("," ORD)+ "," "…" ORD     // an ellipsis, "..." for "…"; or behind another item
-join:    "when" "it" "falls" "on" list{wday} [ofmonth]   // the days in both fields
-       | "or" "on" list{["any"] wday} [ofmonth]         // the days in either field; of the month: after a counted day only
+join:    "when" "it" "falls" "on" (list{wday} [ofmonth] | hdowfix)   // the days in both fields
+       | "or" "on" (list{["any"] wday} [ofmonth] | hdowany)   // the days in either field; of the month: after a counted day only
 ofmonth: "of" ["the" | "every"] "month"
-month:   "in" list{MONTH [thru MONTH]}
+month:   "in" list{MONTH [thru MONTH]} | "in" hmonth
 year:    "in" "year" INT | "in" "years" list{INT [thru INT]}
        | "in" "years" INT ("," INT)+ "," "…" INT   // INT: 100 or more
 short:   ";" "the" ORD "runs" "only" "in" "months" "that" "have" "one"
@@ -509,10 +573,10 @@ list{x}: x, with commas, "and" or both between two of them
 // times as descriptions give them: seconds, minutes, then hours
 parts:    inner [hourjoin] [note]
         | top tophours [note]
-inner:    secs within | "at" "minutes" values | "every" "minute"
+inner:    secs within | "at" "minutes" values | "at" fixed | "every" "minute"
         | "every" "second" ["for" minutes | within]
-secs:     "at" INT ("second" | "seconds") | "at" "seconds" values
-within:   "within" ("a" "minute" | "every" "minute" | minutes)
+secs:     "at" INT ("second" | "seconds") | "at" "seconds" values | "at" fixed
+within:   "within" ("a" "minute" | "every" "minute" | minutes | fixed)
 minutes:  "minute" INT | "minutes" values
 top:      "at" "the" "top" "of" | "at" INT ("minute" | "minutes") "past"
         | secs "past" "the" "top" "of"
@@ -536,6 +600,56 @@ values:   list{INT [thru INT]} | INT ("," INT)+ "," "…" INT     // "..." for "
 note:     "(" ival [(";" ival)+] ")"
 ival:     "every" [INT] ("second" | "minute" | "hour" | "day") ["," "starting" "over" "each" unit]   // or with an s
         | "every" [INT] "year"                 // or with an s
+
+// values the hash key fixes, as descriptions give them
+hashed:   "at" fixed "past" "every" "hour" "from" list{crange} ["and" hour] ["every" "day"]
+        | "at" fixed "past" hour "and" "every" "hour" "from" list{crange} ["every" "day"]
+        | "at" fixed "during" hours ["every" "day"]
+        | "at" fixed hourstep
+        | "at" (fixed | "minute" INT | "minutes" values) "at" fixed ["every" "day"]
+        | "at" "the" "top" "of" fixed ["every" "day"]
+        | "every" "minute" "during" fixed
+        | "at" fixed "at" list{clock} ["every" "day"]   // the clocks have one minute and no seconds
+        | "at" fixed "and" fixed "during" hours ["every" "day"]
+        | "at" fixed "at" "the" "top" "of" fixed ["every" "day"]
+counted:  [toplead ","] count "in" "every" ("minute" | "hour" | "day") [cplace] apart
+        | ("every" "minute" | "at" "minutes" values | "at" fixed) "during" cnt "hours" "in" "every" "day" apart
+        | count "in" "every" ("minute" | "hour" | "day") [hplace] "," "at" overlap
+        | count "in" "every" "hour" apart "," hourstep
+        | count ("within" minutes [hourjoin] | "past" "the" "top" "of" tophours) apart
+toplead:  "at" "the" "top" "of" "the" "hour" | "at" INT ("minute" | "minutes") "past" "the" "hour"
+count:    cnt ("run" | "runs")
+cnt:      INT | INT "or" INT                   // checked against the runs the H items can give
+cplace:   between | hplace
+hplace:   "from" list{crange} ["and" "during" hour] | "during" hours
+        | "during" hour "and" "from" list{crange}
+apart:    "," INT unit "apart" "," "starting" "from" fixed
+overlap:  "the" "top" "of" "the" "hour" "and" fixed "past" "it"
+        | fixed "and" fixed
+        | "the" "top" "of" "the" "hour" "and" "every" INT unit "starting" "from" fixed
+        | clock "and" "the" "top" "of" fixed
+        | "the" "top" "of" fixed "and" fixed
+fixed:    "a" "fixed" unit [between | "between" "the" "hours" "of" ampm "and" ampm | alts [","]]
+between:  "between" unit INT "and" INT
+alts:     "," "either" part "or" part          // low to high: from the field's first value, and to its last
+part:     unit INT | "between" unit INT "and" INT
+hashkey:  ";" "the" "hash" "key" "fixes" list{"the" unit | "both" unit}   // each fixed value once, in any order
+hday:     hdomfix | hdowfix
+        | hcnt ("day" | "days") ("in" "every" "month" | "in" "months" | "of" "the" "month") [hdomstep] dapart
+        | hcnt ("day" | "days") "in" "every" "week" [hdowrange] dapart
+hdomfix:  "a" "fixed" "day" "of" "the" "month" [hdomrange | domalts [","]]
+        | "the" ORD "and" "a" "fixed" "day" "of" "the" "month"
+hdowfix:  "a" "fixed" "day" "of" "the" "week" [hdowrange] | DAY "and" "a" "fixed" "day" "of" "the" "week"
+hdowany:  "a" "fixed" "day" "of" "the" "week" [hdowrange] | "any" DAY "and" "a" "fixed" "day" "of" "the" "week"
+hdomrange: "between" "the" ORD "and" ORD ["or" "the" ORD "and" ORD]
+domalts:  "," "either" ("the" ORD "or" "between" "the" ORD "and" ORD | "between" "the" ORD "and" ORD "or" "on" "the" ORD)
+hdomstep: "between" "days" ORD ["and" ORD] ["or" ORD ["and" ORD]]
+hdowrange: "between" DAY "and" DAY
+hmonth:   "a" "fixed" "month" ["between" MONTH "and" MONTH] | MONTH "and" "a" "fixed" "month"
+        | hcnt ("month" | "months") "in" "every" "year" ["between" MONTH "and" MONTH] "," INT "months" "apart"
+          "," "starting" "from" "a" "fixed" "month"
+hcnt:     INT | INT "or" INT | INT "to" INT    // read, not checked
+dapart:   "," INT "days" "apart" "," "starting" "from" "a" "fixed" "day"
 
 ORD:   1st … 31st
 NTH:   "first" … "fifth" | "last"

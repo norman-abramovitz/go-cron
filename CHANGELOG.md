@@ -69,6 +69,15 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   year needs a parser with `Year` or `YearOptional`. Notes and the clauses on
   short months have to match the days, or are `human.ErrNoteMismatch`. What it
   reads: `docs/HUMAN.md` (#299)
+- The package `human` reads back the descriptions of `H`: fixed values, "at a
+  fixed minute between minutes 0 and 29 past the hour"; hashed steps with their
+  number of runs, "4 runs in every hour, 15 minutes apart, starting from a fixed
+  minute"; and fixed or counted days and months, "at 9 am on 3 or 4 days in
+  every week, 2 days apart, starting from a fixed day". They read as `H` with
+  the range the words give, and need a hash key. A number of runs of seconds,
+  minutes or hours that the `H` items can't give, and a clause "the hash key
+  fixes …" that doesn't name each fixed value once, are
+  `human.ErrNoteMismatch`. What it reads: `docs/HUMAN.md` (#299)
 
 ### Changed
 - **Behavior change:** a `ParseError` of a kind from another package prints its

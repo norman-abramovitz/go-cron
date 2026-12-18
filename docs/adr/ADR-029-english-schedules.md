@@ -66,6 +66,19 @@ passed to `WithParser`. Two things did not fit:
     "(every 2 days, starting over each month)", and the clauses on short months
     are read and checked against the days, and don't change them; one that
     contradicts the days is `ErrNoteMismatch`.
+11. **A description with fixed values reads back, as `H`.** "a fixed minute
+    between minutes 0 and 29" is `H(0-29)`: the reader writes the range the
+    words give and leaves the value to the parser and the hash key. The number
+    of runs of seconds, minutes and hours is checked against the values the `H`
+    items can take under any key, and one they can't give is `ErrNoteMismatch`.
+    The number of days or months is read and not checked: it depends on the
+    lengths of the months and years the spec names, and on the pairs of a day
+    and a month that one hash picks, so checking it would repeat the
+    describer's walk of the calendar. The clause "the hash key fixes …" is
+    optional; when it is there, it has to name each fixed value once, or it is
+    `ErrNoteMismatch`. A text that fits several specs reads as the plainer one:
+    "30 runs in every hour, 2 minutes apart, starting from a fixed minute" is
+    `H/2`, although `H(1-0)/2` has the same description.
 
 Pinned by: decision 1 by the compiler (`cron` doesn't import `human`); 2 by
 `TestLanguageMark` and `TestLanguageMessages`; 3 by `TestCronSpecs`, `TestSpec`
@@ -77,7 +90,10 @@ and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
 `TestZoneErrors`; 9 by `TestJoinedDays`, `TestJoinedDaysLayouts`,
 `TestJoinedDaysBesideClauses`, `TestYearLayouts` and `TestYearErrors`; 10 by
 `TestDescribeRoundTrip`, `TestDescribeRoundTripDays`, `TestDateNotes`,
-`TestShortMonths` and `TestShortMonthErrors`.
+`TestShortMonths` and `TestShortMonthErrors`; 11 by `TestFixedTimes`,
+`TestFixedErrors`, `TestCountedTimes`, `TestCountErrors`,
+`TestHashValuesMatchParser`, `TestFixedDates`, `TestDescribeRoundTrip` and
+`TestDescribeRoundTripHash`.
 
 ## Consequences
 
@@ -93,6 +109,9 @@ and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
   needs two jobs.
 - "every 3 weeks" starts again with the program, as `@every` does.
 - The first package besides `cron`: `go test -fuzz` needs to name one of them.
+- A `Cron` passes a job's name as the hash key only for a spec with a word that
+  starts with `H`. A text in English with a fixed value has none, so under a
+  `Cron` the parser inside needs a key of its own, which all such jobs share.
 
 ## Alternatives Considered
 
